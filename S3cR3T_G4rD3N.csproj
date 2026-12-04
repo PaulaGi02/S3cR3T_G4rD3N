@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<!--
-    Project file for S3cR3T G4rD3N.
     .NET Framework 4.7.2 instead of .NET 8: the Kinect SDK 2.0, Visual Gesture Builder and
     Microsoft.Speech are .NET Framework libraries. The class examples (T9, T11) and my
     Fl0w3R project use .NET Framework 4.7.2 as well.
@@ -12,7 +11,7 @@
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net472</TargetFramework>
 		<UseWPF>true</UseWPF>
-		<!-- [ADAPTED] Topic 09: the class uses the x86 version of Visual Gesture Builder,
+		<!-- [ADAPTED] Topic 09 slide 48 and 54: the class uses the x86 version of Visual Gesture Builder,
          so the whole program runs as 32 bit (x86). Set now so all later parts fit together. -->
 		<PlatformTarget>x86</PlatformTarget>
 	</PropertyGroup>
@@ -21,6 +20,10 @@
 		<!-- [CLASS] Topic 06: reference to the Kinect SDK 2.0 (default install folder) -->
 		<Reference Include="Microsoft.Kinect">
 			<HintPath>C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Assemblies\Microsoft.Kinect.dll</HintPath>
+		</Reference>
+		<!-- [CLASS] Topic 11 slide 27: Microsoft Speech API, 32-bit version (default install folder) -->
+		<Reference Include="Microsoft.Speech">
+			<HintPath>C:\Program Files (x86)\Microsoft SDKs\Speech\v11.0\Assembly\Microsoft.Speech.dll</HintPath>
 		</Reference>
 	</ItemGroup>
 
@@ -31,4 +34,3 @@
 	</ItemGroup>
 
 </Project>
-

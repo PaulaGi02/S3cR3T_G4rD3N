@@ -35,6 +35,7 @@
              dark gray on the black background, light gray on the white flowers.
              Stretch="Fill": the whole Kinect view covers the whole garden, so a visitor can shadow every flower -->
         <Image x:Name="shadowImage" Stretch="Fill" Opacity="0.6"/>
+       
 
         <!-- values for testing and tuning. D = show/hide -->
         <TextBlock x:Name="debugText" Foreground="#888888" FontFamily="Consolas" FontSize="14"

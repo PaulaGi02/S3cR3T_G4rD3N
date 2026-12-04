@@ -1,5 +1,8 @@
 using Microsoft.Kinect;
+using Microsoft.Speech.AudioFormat;
+using Microsoft.Speech.Recognition;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO.Ports;
 using System.Text;
@@ -8,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+
 
 
 // S3cR3T G4rD3N - SM3603 Final Project
@@ -75,6 +79,26 @@ namespace S3cR3T_G4rD3N
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
         private double movement = 0;
 
+        //Speech API: rule Silence + words 
+
+        // [CLASS] Topic 11: speech engine and the converted Kinect audio stream
+        private SpeechRecognitionEngine recognizer;
+        private KinectAudioStream kinectAudioStream;
+
+        // [ME] words from Nynke Laverman - "Your Ancestor" (2021), https://nynkelaverman.nl/song/your-ancestor
+        private readonly string[] ancestorWords = { "hello", "ancestor" };
+        private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
+
+        // [ME] loudness (0 = silent, 100 = very loud), smoothed:
+        // it jumps up and sinks slowly, so the short pauses between loud words still count as loud
+        private const double QUIET = 15;              // less = good
+        private const double LOUD = 50;               // more = bad, and words do not count; in between = neutral
+        private const double LOUDNESS_DECAY = 0.97;   // per frame: from loud to quiet in about 1.5 s
+        private double loudness = 0;
+        private string lastWordText = "-";            // shown in the debug text
+
+
+
         public MainWindow()
         {
             InitializeComponent();
@@ -83,8 +107,8 @@ namespace S3cR3T_G4rD3N
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // [ME] which drawing belongs to which rule: change the numbers (1-5) to swap the drawings
-            spaceFlower = new Flower("Space", 1, flower0);   // small = good, arms spread = bad    (VGB, later step)
-            silenceFlower = new Flower("Silence", 2, flower1);   // quiet = good, loud = bad           (Speech API, later step)
+            spaceFlower = new Flower("Space", 1, flower0);   // small = good, arms spread = bad
+            silenceFlower = new Flower("Silence", 2, flower1);   // quiet = good, loud = bad 
             distanceFlower = new Flower("Distance", 3, flower2);   // far = good, close to the screen = bad
             patienceFlower = new Flower("Patience", 4, flower3);   // still = good, moving a lot = bad
             graspFlower = new Flower("Grasp", 5, flower4);   // open hands = good, fist = bad
@@ -108,6 +132,7 @@ namespace S3cR3T_G4rD3N
             bodyIndexFrameReader.FrameArrived += BodyIndexFrameReader_FrameArrived;
 
             sensor.Open();
+            InitSpeech();
 
             gardenTimer = new DispatcherTimer();
             gardenTimer.Interval = TimeSpan.FromMilliseconds(33);   // about 30 times per second, like the Kinect
@@ -118,10 +143,86 @@ namespace S3cR3T_G4rD3N
         // [ME] release the Kinect when the window closes
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            // stopping speech engine first, otherwise it keeps reading the Kinect audio stream
+            if (kinectAudioStream != null) kinectAudioStream.SpeechActive = false;
+            if (recognizer != null) recognizer.RecognizeAsyncStop();
+
             if (bodyFrameReader != null) bodyFrameReader.Dispose();
             if (bodyIndexFrameReader != null) bodyIndexFrameReader.Dispose();
             if (sensor != null) sensor.Close();
         }
+
+        // [ADAPTED] Topic 11, in one method; changes are described below
+        private void InitSpeech()
+        {
+            // [CLASS] the speech recognizer made for the Kinect (US English)
+            RecognizerInfo kinectRecognizerInfo = FindKinectRecognizerInfo();
+            if (kinectRecognizerInfo == null) return;    
+            recognizer = new SpeechRecognitionEngine(kinectRecognizerInfo);
+
+            // [ADAPTED] changed: my words
+            GrammarBuilder grammarBuilder = new GrammarBuilder();
+            grammarBuilder.Culture = kinectRecognizerInfo.Culture;
+            grammarBuilder.Append(new Choices(ancestorWords));
+            recognizer.LoadGrammar(new Grammar(grammarBuilder));
+
+            //[CLASS] Kinect audio (32 bit) -> KinectAudioStream (16 bit)
+            IReadOnlyList<AudioBeam> audioBeamList = sensor.AudioSource.AudioBeams;
+            System.IO.Stream audioStream = audioBeamList[0].OpenInputStream();
+            kinectAudioStream = new KinectAudioStream(audioStream);
+            kinectAudioStream.SpeechActive = true;
+            recognizer.SetInputToAudioStream(kinectAudioStream,
+                new SpeechAudioFormatInfo(EncodingFormat.Pcm, 16000, 16, 1, 32000, 2, null));
+
+            // [CLASS] react to recognized words
+            recognizer.SpeechRecognized += Recognizer_SpeechRecognized;
+
+            // [ME] the audio level of the same stream, for the Silence flower
+            // [WEB] https://msdn.microsoft.com/en-us/library/dd146751(v=office.14)
+            recognizer.AudioLevelUpdated += Recognizer_AudioLevelUpdated;
+
+            // 6. [CLASS] slide 43: recognize words repeatedly and asynchronously
+            recognizer.RecognizeAsync(RecognizeMode.Multiple);
+        }
+
+        // [CLASS] Topic 11
+        private RecognizerInfo FindKinectRecognizerInfo()
+        {
+            var recognizers = SpeechRecognitionEngine.InstalledRecognizers();
+            foreach (RecognizerInfo recInfo in recognizers)
+            {
+                // look at each recognizer info value to find the one that works for Kinect
+                if (recInfo.AdditionalInfo.ContainsKey("Kinect"))
+                {
+                    string details = recInfo.AdditionalInfo["Kinect"];
+                    if (details == "True" && recInfo.Culture.Name == "en-US")
+                    {
+                        // If we get here we have found the info we want to use
+                        return recInfo;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // [ME] Speech API reports audio level several times per second (0 = silent, 100 = very loud)
+        private void Recognizer_AudioLevelUpdated(object sender, AudioLevelUpdatedEventArgs e)
+        {
+            if (e.AudioLevel > loudness) loudness = e.AudioLevel;   // jump up at once; GardenTimer_Tick lets it sink slowly
+        }
+
+        // [ADAPTED] Topic 11; changed: confidence and loudness are checked, then every flower opens one stage.
+        // loudness still holds the level of the spoken word here, because it sinks slowly
+        private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
+        {
+            lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00}, loudness {loudness:0})";
+
+            if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words
+            if (loudness > LOUD) return;                          // shouted: the garden does not open for commands
+
+            foreach (Flower f in flowers) f.WordHeard();
+        }
+
 
         // [CLASS] Topic 05 (same as in my Fl0w3R project): get the newest body index frame
         // [ADAPTED] pixel loop from my Fl0w3R project; changed: person = gray, everything else = transparent,
@@ -223,7 +324,7 @@ namespace S3cR3T_G4rD3N
             else if (visitor != null)
             {
                 spaceFlower.Update(false, false);       // rule follows in the VGB step
-                silenceFlower.Update(false, false);     // rule follows in the Speech API step
+                silenceFlower.Update(loudness < QUIET, loudness > LOUD);
 
                 distanceFlower.Update(visitorDistance > FAR_ENOUGH, visitorDistance < TOO_CLOSE);
                 patienceFlower.Update(movement < STILL, movement > RESTLESS);
@@ -235,6 +336,7 @@ namespace S3cR3T_G4rD3N
                 graspFlower.Update(openHand && !fist, fist);
             }
             // else: the visitor was lost for less than 1 s -> the flowers wait
+            loudness *= LOUDNESS_DECAY; // the measured loudness sinks slowly
 
             UpdateDebugText();
         }
@@ -245,6 +347,9 @@ namespace S3cR3T_G4rD3N
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("D = hide   Esc = close");
             sb.AppendLine("Kinect: " + (sensor.IsAvailable ? "connected" : "NOT connected"));
+            sb.AppendLine(recognizer == null ? "speech: NO Kinect speech recognizer (language pack missing?)"
+                                             : $"speech: loudness {loudness:0}   last word: {lastWordText}");
+
 
             if (visitor != null)
             {
