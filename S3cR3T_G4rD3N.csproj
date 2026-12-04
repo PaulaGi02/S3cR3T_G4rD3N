@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    [AI] Project file for S3cR3T G4rD3N.
+    .NET Framework 4.7.2 instead of .NET 8: the Kinect SDK 2.0, Visual Gesture Builder and
+    Microsoft.Speech are .NET Framework libraries. The class examples (T9, T11) and my
+    Fl0w3R project use .NET Framework 4.7.2 as well.
+    No ImplicitUsings / Nullable (from the .NET 8 template): both need a newer C# version
+    than .NET Framework uses, so every file lists its "using" lines itself.
+    The Kinect references are added in step 2.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>S3cR3T_G4rD3N</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- [ADAPTED] images are built into the .exe like in my Fl0w3R project (pack://application URIs) -->
+    <None Remove="Assets\**" />
+    <Resource Include="Assets\*.png" />
+  </ItemGroup>
+
+</Project>
