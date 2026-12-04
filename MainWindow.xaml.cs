@@ -11,6 +11,9 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.Windows.Media.Animation;
+
 
 
 
@@ -35,8 +38,7 @@ namespace S3cR3T_G4rD3N
         // [ME] the visitor = the tracked body closest to the sensor; null = nobody in front of the Kinect
         private Body visitor;
         private int framesWithoutVisitor = 0;
-        private const int NOBODY_FRAMES = 30;      // 1 s without a body before the garden regrows, so a short
-                                                   // tracking loss (e.g. while crouching) does not heal the garden
+        private const int NOBODY_FRAMES = 30;      // 1 s without a body before the garden regrows
 
         // shadow
 
@@ -97,6 +99,13 @@ namespace S3cR3T_G4rD3N
         private double loudness = 0;
         private string lastWordText = "-";            // shown in the debug text
 
+        // [ME] falling words
+        private const double WORD_START_Y = 150;      // pixels from the top 
+        private const double WORD_SIZE_CALM = 40;     // font size of a calm word
+        private const double WORD_SIZE_LOUD = 64;     // font size of a shouted word
+        private const double WORD_FALL_CALM = 4.0;    // seconds: a calm word sinks slowly into the soil
+        private const double WORD_FALL_LOUD = 0.8;    // seconds: a shouted word drops fast and vanishes
+        private Random random = new Random();         // [ADAPTED] Random as in my Fl0w3R project (Topic 05)
 
 
         public MainWindow()
@@ -211,17 +220,46 @@ namespace S3cR3T_G4rD3N
             if (e.AudioLevel > loudness) loudness = e.AudioLevel;   // jump up at once; GardenTimer_Tick lets it sink slowly
         }
 
-        // [ADAPTED] Topic 11; changed: confidence and loudness are checked, then every flower opens one stage.
+        // [ADAPTED] Topic 11; changed: confidence and loudness are checked, the word is shown, and a calm word lets flowers bloom one stage.
         // loudness still holds the level of the spoken word here, because it sinks slowly
         private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
         {
             lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00}, loudness {loudness:0})";
 
-            if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words
-            if (loudness > LOUD) return;                          // shouted: the garden does not open for commands
+            if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words: nothing is shown
 
-            foreach (Flower f in flowers) f.WordHeard();
+            bool calm = loudness <= LOUD;                         // shouted: the garden does not open for commands
+            ShowFallingWord(e.Result.Text, calm);
+            if (calm)
+                foreach (Flower f in flowers) f.WordHeard();
         }
+
+        // [ME] shows a recognized word as white text that falls into the garden calm = sinks slowly into the soil and fades; shouted = bigger, drops fast and vanishes.
+        // [WEB] https://learn.microsoft.com/en-us/dotnet/framework/wpf/graphics-multimedia/property-animation-techniques-overview
+        private void ShowFallingWord(string word, bool calm)
+        {
+            TextBlock text = new TextBlock();
+            text.Text = word;
+            text.Foreground = Brushes.White;
+            text.FontFamily = new FontFamily("Consolas");
+            text.FontSize = calm ? WORD_SIZE_CALM : WORD_SIZE_LOUD;
+
+            // start at a random place near the top of the screen
+            double startX = random.Next(100, (int)wordCanvas.ActualWidth - 400);
+            Canvas.SetLeft(text, startX);
+            Canvas.SetTop(text, WORD_START_Y);
+            wordCanvas.Children.Add(text);
+
+            // fall down to the soil (just above the bottom of the screen) and fade out at the same time
+            TimeSpan duration = TimeSpan.FromSeconds(calm ? WORD_FALL_CALM : WORD_FALL_LOUD);
+            DoubleAnimation fall = new DoubleAnimation(WORD_START_Y, wordCanvas.ActualHeight - 80, duration);
+            DoubleAnimation fade = new DoubleAnimation(1, 0, duration);
+            fade.Completed += (s, args) => wordCanvas.Children.Remove(text);   // remove the word when it is invisible
+
+            text.BeginAnimation(Canvas.TopProperty, fall);
+            text.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
 
 
         // [CLASS] Topic 05 (same as in my Fl0w3R project): get the newest body index frame
