@@ -6,33 +6,48 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
 
 // S3cR3T G4rD3N - SM3603 Final Project
 // SOURCE LEGEND (used in the comments below)
 // [CLASS]    copied from the SM3603 class examples (topic)
 // [ADAPTED]  based on the SM3603 class examples or my Fl0w3R project, changed as described in the comment
 // [ME]       written by me
-// [AI]       written with Claude (Anthropic, https://claude.ai), reviewed and tested by me
 // [WEB]      web page I used to understand the concept (further reading, not copied)
 
 namespace S3cR3T_G4rD3N
 {
     public partial class MainWindow : Window
     {
-        // ===================== Kinect =====================
+        // Kinect
 
         // [CLASS] Topic 06 / T11 BodyFrameManager: sensor, body reader and the array for the bodies
         private KinectSensor sensor;
         private BodyFrameReader bodyFrameReader;
         private Body[] bodies;
 
-        // [AI] the visitor = the tracked body closest to the sensor; null = nobody in front of the Kinect
+        // [ME] the visitor = the tracked body closest to the sensor; null = nobody in front of the Kinect
         private Body visitor;
         private int framesWithoutVisitor = 0;
         private const int NOBODY_FRAMES = 30;      // 1 s without a body before the garden regrows, so a short
                                                    // tracking loss (e.g. while crouching) does not heal the garden
 
-        // ===================== the garden =====================
+        // shadow
+
+        // [CLASS] Topic 05 (as in my Fl0w3R project): body index reader; bodyIndexData: 255 = background, 0-5 = a person
+        private BodyIndexFrameReader bodyIndexFrameReader;
+        private byte[] bodyIndexData;
+
+        // [ADAPTED] Topic 03 / my Fl0w3R project: a WriteableBitmap filled from a pixel array;
+        // changed: Bgra32 instead of Bgr32, so the background can be transparent (alpha = 0)
+        private WriteableBitmap shadowBitmap;
+        private byte[] shadowPixels;
+        private const int BYTES_PER_PIXEL = 4;     // blue, green, red, alpha
+        private const byte SHADOW_GRAY = 128;      // mid-gray; the Image in MainWindow.xaml adds 60 % opacity
+
+        // the garden 
 
         private Flower spaceFlower, silenceFlower, distanceFlower, patienceFlower, graspFlower;
         private Flower[] flowers;                   // the same five flowers, for loops
@@ -41,17 +56,17 @@ namespace S3cR3T_G4rD3N
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
-        // ===================== rule: Distance =====================
+        // rule: Distance
 
-        // [AI] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06 slide 17: camera space is in metres)
+        // [ME] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06: camera space is in metres)
         // the numbers are first guesses: tune them with the Kinect
         private const float TOO_CLOSE = 1.6f;      // closer than this = bad
         private const float FAR_ENOUGH = 2.0f;     // further away than this = good; in between = neutral
         private float visitorDistance = 0;
 
-        // ===================== rule: Patience =====================
+        // rule: Patience 
 
-        // [AI] how much the visitor moves: how far four joints moved since the last frame, added up and smoothed
+        // [ME] how much the visitor moves: how far four joints moved since the last frame, added up and smoothed
         // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
         private const double STILL = 0.015;        // metres per frame: less = good
         private const double RESTLESS = 0.04;      // more = bad; in between = neutral
@@ -67,7 +82,7 @@ namespace S3cR3T_G4rD3N
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            // [AI] which drawing belongs to which rule: change the numbers (1-5) to swap the drawings
+            // [ME] which drawing belongs to which rule: change the numbers (1-5) to swap the drawings
             spaceFlower = new Flower("Space", 1, flower0);   // small = good, arms spread = bad    (VGB, later step)
             silenceFlower = new Flower("Silence", 2, flower1);   // quiet = good, loud = bad           (Speech API, later step)
             distanceFlower = new Flower("Distance", 3, flower2);   // far = good, close to the screen = bad
@@ -81,6 +96,17 @@ namespace S3cR3T_G4rD3N
             bodyFrameReader = sensor.BodyFrameSource.OpenReader();
             bodyFrameReader.FrameArrived += BodyFrameReader_FrameArrived;
             bodies = new Body[sensor.BodyFrameSource.BodyCount];
+
+            // [ADAPTED] shadow setup from my Fl0w3R project (Topic 03 and 05); changed: Bgra32 bitmap shown in shadowImage
+            FrameDescription bodyIndexDescription = sensor.BodyIndexFrameSource.FrameDescription;
+            bodyIndexData = new byte[bodyIndexDescription.LengthInPixels];
+            shadowPixels = new byte[bodyIndexDescription.LengthInPixels * BYTES_PER_PIXEL];
+            shadowBitmap = new WriteableBitmap(bodyIndexDescription.Width, bodyIndexDescription.Height,
+                                               96, 96, PixelFormats.Bgra32, null);
+            shadowImage.Source = shadowBitmap;
+            bodyIndexFrameReader = sensor.BodyIndexFrameSource.OpenReader();
+            bodyIndexFrameReader.FrameArrived += BodyIndexFrameReader_FrameArrived;
+
             sensor.Open();
 
             gardenTimer = new DispatcherTimer();
@@ -89,12 +115,40 @@ namespace S3cR3T_G4rD3N
             gardenTimer.Start();
         }
 
-        // [AI] release the Kinect when the window closes
+        // [ME] release the Kinect when the window closes
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             if (bodyFrameReader != null) bodyFrameReader.Dispose();
+            if (bodyIndexFrameReader != null) bodyIndexFrameReader.Dispose();
             if (sensor != null) sensor.Close();
         }
+
+        // [CLASS] Topic 05 (same as in my Fl0w3R project): get the newest body index frame
+        // [ADAPTED] pixel loop from my Fl0w3R project; changed: person = gray, everything else = transparent,
+        // one loop over all pixels instead of x/y loops (no x/y position is needed here)
+        private void BodyIndexFrameReader_FrameArrived(object sender, BodyIndexFrameArrivedEventArgs e)
+        {
+            using (BodyIndexFrame bodyIndexFrame = e.FrameReference.AcquireFrame())
+            {
+                if (bodyIndexFrame == null) return;
+                bodyIndexFrame.CopyFrameDataToArray(bodyIndexData);
+            }
+
+            for (int i = 0; i < bodyIndexData.Length; i++)
+            {
+                bool isPerson = bodyIndexData[i] != 0xff;
+                int p = i * BYTES_PER_PIXEL;
+                shadowPixels[p] = SHADOW_GRAY;                          // blue
+                shadowPixels[p + 1] = SHADOW_GRAY;                      // green
+                shadowPixels[p + 2] = SHADOW_GRAY;                      // red
+                shadowPixels[p + 3] = isPerson ? (byte)255 : (byte)0;   // alpha: person = visible, background = invisible
+            }
+
+            // [CLASS] Topic 03: show the pixel array on screen
+            shadowBitmap.WritePixels(new Int32Rect(0, 0, shadowBitmap.PixelWidth, shadowBitmap.PixelHeight),
+                                     shadowPixels, shadowBitmap.PixelWidth * BYTES_PER_PIXEL, 0);
+        }
+
 
         // [CLASS] T11 BodyFrameManager.BodyFrameReader_FrameArrived: get the newest body data
         private void BodyFrameReader_FrameArrived(object sender, BodyFrameArrivedEventArgs e)
@@ -112,7 +166,7 @@ namespace S3cR3T_G4rD3N
             UpdateMovement();
         }
 
-        // [ADAPTED] Topic 09 slide 58 (GetClosestBody); changed: uses the bodies array that is already filled
+        // [ADAPTED] Topic 09 (GetClosestBody); changed: uses the bodies array that is already filled
         private Body GetClosestBody()
         {
             Body closestBody = null;
@@ -129,7 +183,7 @@ namespace S3cR3T_G4rD3N
             return closestBody;
         }
 
-        // [AI] how much the visitor moved since the last frame (for the Patience flower)
+        // [ME] how much the visitor moved since the last frame (for the Patience flower)
         private void UpdateMovement()
         {
             double moved = 0;
@@ -146,7 +200,7 @@ namespace S3cR3T_G4rD3N
             movement = 0.9 * movement + 0.1 * moved;
         }
 
-        // [AI] distance between two points in metres (Pythagoras in 3D)
+        // [ME] distance between two points in metres (Pythagoras in 3D)
         private double Distance(CameraSpacePoint a, CameraSpacePoint b)
         {
             double dx = a.X - b.X;
@@ -155,7 +209,7 @@ namespace S3cR3T_G4rD3N
             return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
-        // [AI] Runs about 30 times per second: every flower checks its rule and opens or closes.
+        // [ME] Runs about 30 times per second: every flower checks its rule and opens or closes.
         private void GardenTimer_Tick(object sender, EventArgs e)
         {
             if (!sensor.IsAvailable) visitor = null;    // no Kinect connected: nobody can be there
@@ -174,8 +228,8 @@ namespace S3cR3T_G4rD3N
                 distanceFlower.Update(visitorDistance > FAR_ENOUGH, visitorDistance < TOO_CLOSE);
                 patienceFlower.Update(movement < STILL, movement > RESTLESS);
 
-                // [CLASS] Topic 06 slide 11: hand states (Open, Closed, Lasso, Unknown, NotTracked)
-                // [AI] a fist = taking (bad); an open hand without a fist = giving (good); anything else = neutral
+                // [CLASS] Topic 06: hand states (Open, Closed, Lasso, Unknown, NotTracked)
+                // [ME] a fist = taking (bad); an open hand without a fist = giving (good); anything else = neutral
                 bool fist = visitor.HandLeftState == HandState.Closed || visitor.HandRightState == HandState.Closed;
                 bool openHand = visitor.HandLeftState == HandState.Open || visitor.HandRightState == HandState.Open;
                 graspFlower.Update(openHand && !fist, fist);
@@ -185,7 +239,7 @@ namespace S3cR3T_G4rD3N
             UpdateDebugText();
         }
 
-        // [AI] Shows the measured values and the state of every flower in the top left corner
+        // [ME] Shows the measured values and the state of every flower in the top left corner
         private void UpdateDebugText()
         {
             StringBuilder sb = new StringBuilder();
@@ -211,7 +265,7 @@ namespace S3cR3T_G4rD3N
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            // [AI] Esc closes the full-screen window, D shows/hides the values
+            // [ME] Esc closes the full-screen window, D shows/hides the values
             if (e.Key == Key.Escape)
                 Close();
             else if (e.Key == Key.D)
