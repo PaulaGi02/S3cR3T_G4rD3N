@@ -6,7 +6,9 @@
         WindowState="Maximized"
         WindowStyle="None"
         Loaded="Window_Loaded"
-        KeyDown="Window_KeyDown">
+        Closing="Window_Closing"
+        KeyDown="Window_KeyDown" Width="915">
+
 
     <!-- Elements further down in the Grid are drawn on top.
          Later steps add two more layers: the falling words (step 4) and the visitor's shadow (step 2). -->

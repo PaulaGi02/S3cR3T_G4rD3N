@@ -17,8 +17,8 @@ namespace S3cR3T_G4rD3N
     {
         private const int NUM_STAGES = 5;
         private const int HOLD_FRAMES = 15;             // about 0.5 s at 30 frames per second
-        private const double CLOSE_SPEED = 0.006;       // per frame: full bloom -> bud in about 5 s
-        private const double OPEN_SPEED = 0.0015;       // per frame: bud -> stage 4 in about 14 s
+        private const double CLOSE_SPEED = 0.008;       // per frame: full bloom -> bud in about 4 s
+        private const double OPEN_SPEED = 0.004;        // per frame: bud -> stage 4 in about 5 s (half as fast as closing)
         private const double REGROW_SPEED = 0.01;       // per frame while nobody is there: bud -> full bloom in about 3 s
         private const double MAX_BY_BEHAVIOUR = 0.75;   // lies in stage 4 (0.6 - 0.8)
         private const double WORD_BOOST = 0.25;         // one calm word = a bit more than one stage
