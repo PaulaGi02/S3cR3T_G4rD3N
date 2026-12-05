@@ -12,8 +12,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
-
-
+using Microsoft.Kinect.VisualGestureBuilder;
 
 
 // S3cR3T G4rD3N - SM3603 Final Project
@@ -88,6 +87,17 @@ namespace S3cR3T_G4rD3N
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
         private double movement = 0;
 
+        // VGB gestures: rules Space + Grasp
+        // [CLASS] Topic 09: gesture source (follows one body) and gesture reader
+        private VisualGestureBuilderFrameSource vgbFrameSource;
+        private VisualGestureBuilderFrameReader vgbFrameReader;
+
+        // [AI] confidence of my three gestures in the newest gesture frame (0 = no, 1 = sure), shown in the debug text
+        private float smallConfidence = 0;      // crouched, making yourself small
+        private float bigConfidence = 0;        // arms spread wide, making yourself big
+        private float grabConfidence = 0;       // reaching forward and pulling the hand back
+
+
         //Speech API: rule Silence + words 
 
         // [CLASS] Topic 11: speech engine and the converted Kinect audio stream
@@ -132,6 +142,15 @@ namespace S3cR3T_G4rD3N
             bodyFrameReader = sensor.BodyFrameSource.OpenReader();
             bodyFrameReader.FrameArrived += BodyFrameReader_FrameArrived;
             bodies = new Body[sensor.BodyFrameSource.BodyCount];
+
+            // [ADAPTED] Topic 09 : gesture source (0 = no body yet), all gestures from
+            // the gesture database, and a reader for the gesture frames
+            // changed: my gesture database with my gestures Small, Big and Grab
+            vgbFrameSource = new VisualGestureBuilderFrameSource(sensor, 0);
+            VisualGestureBuilderDatabase vgbDb = new VisualGestureBuilderDatabase(@".\Gestures\S3cR3T_Gestures.gbd");
+            vgbFrameSource.AddGestures(vgbDb.AvailableGestures);
+            vgbFrameReader = vgbFrameSource.OpenReader();
+            vgbFrameReader.FrameArrived += VgbFrameReader_FrameArrived;
 
             // [ADAPTED] shadow setup from my Fl0w3R project (Topic 03 and 05); changed: Bgra32 bitmap shown in shadowImage
             FrameDescription bodyIndexDescription = sensor.BodyIndexFrameSource.FrameDescription;
@@ -240,6 +259,8 @@ namespace S3cR3T_G4rD3N
 
             if (bodyFrameReader != null) bodyFrameReader.Dispose();
             if (bodyIndexFrameReader != null) bodyIndexFrameReader.Dispose();
+            if (vgbFrameReader != null) vgbFrameReader.Dispose();
+            if (vgbFrameSource != null) vgbFrameSource.Dispose();
             if (sensor != null) sensor.Close();
         }
 
@@ -377,6 +398,16 @@ namespace S3cR3T_G4rD3N
             using (BodyFrame bodyFrame = e.FrameReference.AcquireFrame())
             {
                 if (bodyFrame == null) return;
+                // [ADAPTED] Topic 09: the gesture source follows the visitor (the closest body);
+                // changed: only set when the visitor changes, and then the old person's gesture values are cleared
+                if (vgbFrameSource.TrackingId != visitor.TrackingId)
+                {
+                    vgbFrameSource.TrackingId = visitor.TrackingId;
+                    smallConfidence = 0;
+                    bigConfidence = 0;
+                    grabConfidence = 0;
+                }
+
                 bodyFrame.GetAndRefreshBodyData(bodies);
             }
 
@@ -402,6 +433,26 @@ namespace S3cR3T_G4rD3N
                     closestBody = b;
             }
             return closestBody;
+        }
+
+        // [ADAPTED] Topic 09: read the results of a gesture frame;
+        // changed: instead of showing the recognized gesture as text, the confidence of each of my three gestures is stored. CheckRules decides when a gesture counts.
+        private void VgbFrameReader_FrameArrived(object sender, VisualGestureBuilderFrameArrivedEventArgs e)
+        {
+            using (VisualGestureBuilderFrame vgbFrame = e.FrameReference.AcquireFrame())
+            {
+                if (vgbFrame == null) return;
+                IReadOnlyDictionary<Gesture, DiscreteGestureResult> results = vgbFrame.DiscreteGestureResults;
+                if (results == null) return;
+
+                foreach (Gesture gesture in results.Keys)
+                {
+                    DiscreteGestureResult result = results[gesture];
+                    if (gesture.Name == "Small") smallConfidence = result.Confidence;
+                    if (gesture.Name == "Big") bigConfidence = result.Confidence;
+                    if (gesture.Name == "Grab") grabConfidence = result.Confidence;
+                }
+            }
         }
 
         // [ME] how much the visitor moved since the last frame (for the Patience flower)
@@ -497,7 +548,7 @@ namespace S3cR3T_G4rD3N
             if (visitor != null)
             {
                 sb.AppendLine($"visitor: distance {visitorDistance:0.00} m   movement {movement:0.000}");
-                sb.AppendLine($"hands: left {visitor.HandLeftState}   right {visitor.HandRightState}");
+                sb.AppendLine($"gestures: small {smallConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}");
             }
             else
             {

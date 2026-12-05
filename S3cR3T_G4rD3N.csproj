@@ -1,36 +1,53 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<!--
+  <!--
     .NET Framework 4.7.2 instead of .NET 8: the Kinect SDK 2.0, Visual Gesture Builder and
     Microsoft.Speech are .NET Framework libraries. The class examples (T9, T11) and my
     Fl0w3R project use .NET Framework 4.7.2 as well.
     No ImplicitUsings / Nullable (from the .NET 8 template): both need a newer C# version
     than .NET Framework uses, so every file lists its "using" lines itself.
   -->
-	<PropertyGroup>
-		<OutputType>WinExe</OutputType>
-		<TargetFramework>net472</TargetFramework>
-		<UseWPF>true</UseWPF>
-		<!-- [ADAPTED] Topic 09 slide 48 and 54: the class uses the x86 version of Visual Gesture Builder,
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- [ADAPTED] Topic 09 slide 48 and 54: the class uses the x86 version of Visual Gesture Builder,
          so the whole program runs as 32 bit (x86). Set now so all later parts fit together. -->
-		<PlatformTarget>x86</PlatformTarget>
-	</PropertyGroup>
+    <PlatformTarget>x86</PlatformTarget>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<!-- [CLASS] Topic 06: reference to the Kinect SDK 2.0 (default install folder) -->
-		<Reference Include="Microsoft.Kinect">
-			<HintPath>C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Assemblies\Microsoft.Kinect.dll</HintPath>
-		</Reference>
-		<!-- [CLASS] Topic 11 slide 27: Microsoft Speech API, 32-bit version (default install folder) -->
-		<Reference Include="Microsoft.Speech">
-			<HintPath>C:\Program Files (x86)\Microsoft SDKs\Speech\v11.0\Assembly\Microsoft.Speech.dll</HintPath>
-		</Reference>
-	</ItemGroup>
+  <ItemGroup>
+    <!-- [CLASS] Topic 06: reference to the Kinect SDK 2.0 (default install folder) -->
+    <Reference Include="Microsoft.Kinect">
+      <HintPath>C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Assemblies\Microsoft.Kinect.dll</HintPath>
+    </Reference>
+    <!-- [CLASS] Topic 11: Microsoft Speech API, 32-bit version (default install folder) -->
+    <Reference Include="Microsoft.Speech">
+      <HintPath>C:\Program Files (x86)\Microsoft SDKs\Speech\v11.0\Assembly\Microsoft.Speech.dll</HintPath>
+    </Reference>
+    <!-- [CLASS] Topic 09: Visual Gesture Builder, x86 version -->
+    <Reference Include="Microsoft.Kinect.VisualGestureBuilder">
+      <HintPath>C:\Program Files\Microsoft SDKs\Kinect\v2.0_1409\Redist\VGB\x86\Microsoft.Kinect.VisualGestureBuilder.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 
-	<ItemGroup>
-		<!-- [ADAPTED] images are built into the .exe like in my Fl0w3R project (pack://application URIs) -->
-		<None Remove="Assets\**" />
-		<Resource Include="Assets\*.png" />
-	</ItemGroup>
+  <!-- [ADAPTED] Topic 09 slides 49 and 54: the gesture database and the machine learning DLLs (vgbtechs)
+       must be in the folder of the .exe.
+       changed: they are kept in the project folder and the build copies them (same as setting
+       "Copy to Output Directory" in the Properties window), so they are also in the submitted zip.
+       Kinect20.VisualGestureBuilder.dll is the native part of VGB from the same Redist\VGB\x86 folder;
+       a reference by path only copies the .NET part, so it is copied here too.
+       [WEB] https://nw.tsuda.ac.jp/lec/kinect2/KinectV2_gesture/index-en.php (copies the whole Redist\VGB folder) -->
+  <ItemGroup>
+    <None Update="Gestures\S3cR3T_Gestures.gbd" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="vgbtechs\*.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Kinect20.VisualGestureBuilder.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- [ADAPTED] images are built into the .exe like in my Fl0w3R project (pack://application URIs) -->
+    <None Remove="Assets\**" />
+    <Resource Include="Assets\*.png" />
+  </ItemGroup>
 
 </Project>
