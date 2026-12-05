@@ -4,15 +4,17 @@ using System.Windows.Media.Imaging;
 
 namespace S3cR3T_G4rD3N
 {
-    // All five flowers share this logic. Only their rule (what counts as good or bad
-    // behaviour) is different; the rules are set in GardenTimer_Tick in MainWindow.xaml.cs.
+    // All plants follow one of them; plants of the same drawing share a rule.
+    public enum Rule { Space, Silence, Distance, Patience, Grasp, Future }
+
+    // All plants share this logic. Only their rule (what counts as good or bad behaviour) is different;
+    // the rules are checked in GardenTimer_Tick in MainWindow.xaml.cs.
     //
     // Bloom goes from 0 (bud, stage 1) to 1 (full bloom, stage 5):
-    // - bad behaviour closes the flower fast, good behaviour opens it slowly
-    //   (damage is fast, recovery is slow)
-    // - behaviour alone brings a flower up to stage 4 at most; only calm words reach stage 5
-    // - a rule has to be true for HOLD_FRAMES frames in a row before it counts,
-    //   so jumpy sensor values do not make the flower flicker between two stages
+    // - bad behaviour closes the plant fast, good behaviour opens it slowly (damage is fast, recovery is slow)
+    // - behaviour alone brings a plant up to stage 4 at most; only calm words reach stage 5
+    // - a rule has to be true for HOLD_FRAMES frames in a row before it counts, so jumpy sensor values do not make the plant flicker between two stages
+    // - every plant has its own speed, so plants of the same kind do not all change at the same moment
     public class Flower
     {
         private const int NUM_STAGES = 5;
@@ -23,42 +25,38 @@ namespace S3cR3T_G4rD3N
         private const double MAX_BY_BEHAVIOUR = 0.75;   // lies in stage 4 (0.6 - 0.8)
         private const double WORD_BOOST = 0.25;         // one calm word = a bit more than one stage
 
-        public string Name { get; private set; }
+        public Rule Rule { get; private set; }
         public double Bloom { get; private set; } = 1.0;   // starts in full bloom: the garden before humans arrive
         public int Stage { get; private set; }             // 1 (bud) to 5 (full bloom)
 
-        private Image image;                               // the Image in MainWindow.xaml that shows this flower
-        private BitmapImage[] stageImages = new BitmapImage[NUM_STAGES];
+        private Image image;                               // the Image on the garden canvas that shows this plant
+        private BitmapImage[] stageImages;                 // the 5 drawings of this plant (shared with plants of the same kind)
+        private double speed;                              // 0.8 - 1.2: this plant's own pace
         private int goodFrames = 0;                        // how many frames in a row the behaviour was good
         private int badFrames = 0;                         // how many frames in a row the behaviour was bad
 
-        // number = which drawing to use: Assets/flower{number}_1.png (bud) ... flower{number}_5.png (full bloom)
-        public Flower(string name, int number, Image image)
+        public Flower(Rule rule, BitmapImage[] stageImages, Image image, double speed)
         {
-            Name = name;
+            Rule = rule;
+            this.stageImages = stageImages;
             this.image = image;
-
-            // [ADAPTED] image loading from my Fl0w3R project; changed: five images per flower
-            // [WEB] https://codemia.io/knowledge-hub/path/setting_wpf_image_source_in_code
-            for (int s = 0; s < NUM_STAGES; s++)
-                stageImages[s] = new BitmapImage(new Uri($"pack://application:,,,/Assets/flower{number}_{s + 1}.png"));
-
+            this.speed = speed;
             ShowStage();
         }
 
         // called about 30 times per second while a visitor is there
-        // good / bad = the result of this flower's rule in this frame (both false = neutral, nothing changes)
+        // good / bad = the result of this plant's rule in this frame (both false = neutral, nothing changes)
         public void Update(bool good, bool bad)
         {
             goodFrames = good ? goodFrames + 1 : 0;
             badFrames = bad ? badFrames + 1 : 0;
 
             if (badFrames >= HOLD_FRAMES)
-                Bloom = Math.Max(Bloom - CLOSE_SPEED, 0);
+                Bloom = Math.Max(Bloom - CLOSE_SPEED * speed, 0);
             else if (goodFrames >= HOLD_FRAMES && Bloom < MAX_BY_BEHAVIOUR)
-                Bloom = Math.Min(Bloom + OPEN_SPEED, MAX_BY_BEHAVIOUR);
+                Bloom = Math.Min(Bloom + OPEN_SPEED * speed, MAX_BY_BEHAVIOUR);
             // the "Bloom < MAX_BY_BEHAVIOUR" check: good behaviour must not pull down
-            // a flower that the words have brought to stage 5
+            // a plant that the words have brought to stage 5
 
             ShowStage();
         }
@@ -68,11 +66,11 @@ namespace S3cR3T_G4rD3N
         {
             goodFrames = 0;
             badFrames = 0;
-            Bloom = Math.Min(Bloom + REGROW_SPEED, 1.0);
+            Bloom = Math.Min(Bloom + REGROW_SPEED * speed, 1.0);
             ShowStage();
         }
 
-        // called once when a word from "Your Ancestor" was spoken calmly (step 4)
+        // called once when a word from "Your Ancestor" was spoken calmly
         public void WordHeard()
         {
             Bloom = Math.Min(Bloom + WORD_BOOST, 1.0);

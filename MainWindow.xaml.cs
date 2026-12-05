@@ -55,8 +55,20 @@ namespace S3cR3T_G4rD3N
 
         // the garden 
 
-        private Flower spaceFlower, silenceFlower, distanceFlower, patienceFlower, graspFlower;
-        private Flower[] flowers;                   // the same five flowers, for loops
+        // [ME] all plants of the garden (18: every drawing three times), placed in BuildGarden
+        private List<Flower> flowers = new List<Flower>();
+
+        // [ME] the 6 drawings x 5 stages, loaded once and shared by all plants of the same kind
+        private BitmapImage[][] drawings = new BitmapImage[6][];
+
+        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 = Silence ... 6 = Future (seedlings).
+        // Swap the entries to give a rule to another drawing.
+        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Silence, Rule.Distance, Rule.Patience, Rule.Grasp, Rule.Future };
+
+        // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
+        private bool[] ruleGood = new bool[6];
+        private bool[] ruleBad = new bool[6];
+        // the same five flowers, for loops
 
         // [ADAPTED] DispatcherTimer as in my Fl0w3R project; changed: here it runs the garden about 30 times per second
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
@@ -115,13 +127,9 @@ namespace S3cR3T_G4rD3N
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            // [ME] which drawing belongs to which rule: change the numbers (1-5) to swap the drawings
-            spaceFlower = new Flower("Space", 1, flower0);   // small = good, arms spread = bad
-            silenceFlower = new Flower("Silence", 2, flower1);   // quiet = good, loud = bad 
-            distanceFlower = new Flower("Distance", 3, flower2);   // far = good, close to the screen = bad
-            patienceFlower = new Flower("Patience", 4, flower3);   // still = good, moving a lot = bad
-            graspFlower = new Flower("Grasp", 5, flower4);   // open hands = good, fist = bad
-            flowers = new Flower[] { spaceFlower, silenceFlower, distanceFlower, patienceFlower, graspFlower };
+            LoadDrawings();
+            BuildGarden();
+
 
             // [ADAPTED] Kinect setup from T11 (MainWindow.Window_Loaded and BodyFrameManager.BodyFrameReaderInit);
             // changed: no skeleton drawing, only the body data is used
@@ -148,6 +156,85 @@ namespace S3cR3T_G4rD3N
             gardenTimer.Tick += GardenTimer_Tick;
             gardenTimer.Start();
         }
+
+        // [ADAPTED] image loading from my Fl0w3R project; changed: 6 drawings x 5 stages, loaded once here and shared, so plants of the same kind do not each load their own copy
+        // [WEB] https://codemia.io/knowledge-hub/path/setting_wpf_image_source_in_code
+        private void LoadDrawings()
+        {
+            for (int d = 0; d < 6; d++)
+            {
+                drawings[d] = new BitmapImage[5];
+                for (int s = 0; s < 5; s++)
+                    drawings[d][s] = new BitmapImage(new Uri($"pack://application:,,,/Assets/flower{d + 1}_{s + 1}.png"));
+            }
+        }
+
+        // [ME] the wild garden: 30 plants in three rows, back row first (it is drawn first, so it lies behind).
+        // AddPlant(drawing 1-6, x = centre from 0 (left) to 1 (right), size = height as part of the screen height,
+        //          mirrored, opacity). Back = small and dim, front = big and bright: that gives depth.
+        private void BuildGarden()
+        {
+            // far back row: tiny and very dim
+            AddPlant(2, 0.10, 0.26, false, 0.25);
+            AddPlant(5, 0.26, 0.24, true, 0.25);
+            AddPlant(1, 0.40, 0.30, false, 0.25);
+            AddPlant(6, 0.47, 0.20, true, 0.25);
+            AddPlant(3, 0.60, 0.28, false, 0.25);
+            AddPlant(4, 0.75, 0.25, true, 0.25);
+            AddPlant(1, 0.90, 0.27, true, 0.25);
+            AddPlant(5, 0.99, 0.22, false, 0.25);
+
+            // back row: small and dim
+            AddPlant(3, 0.05, 0.40, false, 0.45);
+            AddPlant(1, 0.21, 0.42, true, 0.45);
+            AddPlant(6, 0.33, 0.30, false, 0.45);
+            AddPlant(4, 0.52, 0.40, true, 0.45);
+            AddPlant(5, 0.68, 0.38, false, 0.45);
+            AddPlant(2, 0.86, 0.34, true, 0.45);
+            AddPlant(3, 0.97, 0.36, true, 0.45);
+
+            // middle row
+            AddPlant(6, 0.04, 0.40, true, 0.70);
+            AddPlant(5, 0.12, 0.55, true, 0.70);
+            AddPlant(4, 0.30, 0.58, false, 0.70);
+            AddPlant(2, 0.45, 0.50, false, 0.70);
+            AddPlant(6, 0.62, 0.42, true, 0.70);
+            AddPlant(1, 0.78, 0.58, false, 0.70);
+            AddPlant(3, 0.88, 0.52, false, 0.70);
+
+            // front row: big and bright, with two small plants in the gaps
+            AddPlant(2, 0.03, 0.70, true, 1.0);
+            AddPlant(6, 0.20, 0.52, false, 1.0);
+            AddPlant(1, 0.40, 0.76, true, 1.0);
+            AddPlant(3, 0.49, 0.32, true, 0.85);
+            AddPlant(3, 0.57, 0.74, false, 1.0);
+            AddPlant(4, 0.74, 0.70, true, 1.0);
+            AddPlant(5, 0.83, 0.34, false, 0.85);
+            AddPlant(5, 0.92, 0.72, false, 1.0);
+        }
+
+
+
+        // [ME] creates the Image for one plant, puts it on the garden canvas and creates its Flower
+        private void AddPlant(int drawing, double x, double size, bool mirrored, double opacity)
+        {
+            Image image = new Image();
+            image.Height = size * gardenCanvas.ActualHeight;
+            image.Width = image.Height * 600 / 950;          // the drawings are 600 x 950 pixels
+            image.Opacity = opacity;
+            if (mirrored)
+            {
+                image.RenderTransformOrigin = new Point(0.5, 0.5);
+                image.RenderTransform = new ScaleTransform(-1, 1);   // flip left/right
+            }
+            Canvas.SetLeft(image, x * gardenCanvas.ActualWidth - image.Width / 2);
+            Canvas.SetBottom(image, 0);
+            gardenCanvas.Children.Add(image);
+
+            double speed = 0.8 + random.NextDouble() * 0.4;    // every plant grows at its own pace (0.8 - 1.2)
+            flowers.Add(new Flower(ruleOfDrawing[drawing - 1], drawings[drawing - 1], image, speed));
+        }
+
 
         // [ME] release the Kinect when the window closes
         private void Window_Closing(object sender, CancelEventArgs e)
@@ -361,23 +448,46 @@ namespace S3cR3T_G4rD3N
             }
             else if (visitor != null)
             {
-                spaceFlower.Update(false, false);       // rule follows in the VGB step
-                silenceFlower.Update(loudness < QUIET, loudness > LOUD);
-
-                distanceFlower.Update(visitorDistance > FAR_ENOUGH, visitorDistance < TOO_CLOSE);
-                patienceFlower.Update(movement < STILL, movement > RESTLESS);
-
-                // [CLASS] Topic 06: hand states (Open, Closed, Lasso, Unknown, NotTracked)
-                // [ME] a fist = taking (bad); an open hand without a fist = giving (good); anything else = neutral
-                bool fist = visitor.HandLeftState == HandState.Closed || visitor.HandRightState == HandState.Closed;
-                bool openHand = visitor.HandLeftState == HandState.Open || visitor.HandRightState == HandState.Open;
-                graspFlower.Update(openHand && !fist, fist);
+                CheckRules();
+                foreach (Flower f in flowers)
+                    f.Update(ruleGood[(int)f.Rule], ruleBad[(int)f.Rule]);
             }
+
             // else: the visitor was lost for less than 1 s -> the flowers wait
             loudness *= LOUDNESS_DECAY; // the measured loudness sinks slowly
 
             UpdateDebugText();
         }
+
+        // [ME] checks all six rules once per frame: good / bad / neither (= neutral, nothing changes)
+        private void CheckRules()
+        {
+            // Space: rule follows in the VGB step (until then neutral)
+            ruleGood[(int)Rule.Space] = false;
+            ruleBad[(int)Rule.Space] = false;
+
+            ruleGood[(int)Rule.Silence] = loudness < QUIET;
+            ruleBad[(int)Rule.Silence] = loudness > LOUD;
+
+            ruleGood[(int)Rule.Distance] = visitorDistance > FAR_ENOUGH;
+            ruleBad[(int)Rule.Distance] = visitorDistance < TOO_CLOSE;
+
+            ruleGood[(int)Rule.Patience] = movement < STILL;
+            ruleBad[(int)Rule.Patience] = movement > RESTLESS;
+
+            // [CLASS] Topic 06: hand states (Open, Closed, Lasso, Unknown, NotTracked)
+            // [ME] a fist = taking (bad); an open hand without a fist = giving (good); anything else = neutral
+            bool fist = visitor.HandLeftState == HandState.Closed || visitor.HandRightState == HandState.Closed;
+            bool openHand = visitor.HandLeftState == HandState.Open || visitor.HandRightState == HandState.Open;
+            ruleGood[(int)Rule.Grasp] = openHand && !fist;
+            ruleBad[(int)Rule.Grasp] = fist;
+
+            // Future (seedlings): never grow from behaviour, only from calm words
+            ruleGood[(int)Rule.Future] = false;
+            ruleBad[(int)Rule.Future] = ruleBad[(int)Rule.Space] || ruleBad[(int)Rule.Silence] || ruleBad[(int)Rule.Distance]
+                                        || ruleBad[(int)Rule.Patience] || ruleBad[(int)Rule.Grasp];
+        }
+
 
         // [ME] Shows the measured values and the state of every flower in the top left corner
         private void UpdateDebugText()
@@ -400,8 +510,9 @@ namespace S3cR3T_G4rD3N
             }
             sb.AppendLine();
 
-            foreach (Flower f in flowers)
-                sb.AppendLine($"{f.Name,-9} bloom {f.Bloom:0.00}   stage {f.Stage}");
+            for (int r = 0; r < 6; r++)
+                sb.AppendLine($"{(Rule)r,-9} {(ruleBad[r] ? "bad" : ruleGood[r] ? "good" : "neutral")}");
+
 
             debugText.Text = sb.ToString();
         }
