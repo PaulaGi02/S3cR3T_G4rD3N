@@ -4,7 +4,6 @@ using Microsoft.Speech.Recognition;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO.Ports;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
@@ -55,7 +54,7 @@ namespace S3cR3T_G4rD3N
 
         // the garden 
 
-        // [ME] all plants of the garden (18: every drawing three times), placed in BuildGarden
+        // [ME] all plants of the garden (30: every drawing three times), placed in BuildGarden
         private List<Flower> flowers = new List<Flower>();
 
         // [ME] the 6 drawings x 5 stages, loaded once and shared by all plants of the same kind
@@ -74,20 +73,16 @@ namespace S3cR3T_G4rD3N
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
-        // rule: Distance
-
-        // [ME] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06: camera space is in metres)
-        // the numbers are first guesses: tune them with the Kinect
-        private const float TOO_CLOSE = 1.6f;      // closer than this = bad
-        private const float FAR_ENOUGH = 2.0f;     // further away than this = good; in between = neutral
+        // rule: Patience
+        // [ME] how much visitors move, how far four joints moved since last frame
+        private const double STILL = 0.09;        // metres per frame: less = good (measured: about 0.07 when standing still at 3.3 m)
+        private const double RESTLESS = 0.15;     // more = bad (measured: 0.1 - 0.6 when moving); in between = neutral
         private float visitorDistance = 0;
 
-        // rule: Patience 
-
-        // [ME] how much the visitor moves: how far four joints moved since the last frame, added up and smoothed
-        // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
-        private const double STILL = 0.015;        // metres per frame: less = good
-        private const double RESTLESS = 0.04;      // more = bad; in between = neutral
+        // rule: Distance
+        // [ME]how far the visitor's head is from the sensor, in metres ([CLASS] Tpoic 6: camera space in metres)
+        private const double TOO_CLOSE = 2.4f;        // metres per frame: less = good
+        private const double FAR_ENOUGH = 2.9f;      // more = bad; in between = neutral
         private readonly JointType[] movementJoints = { JointType.Head, JointType.WristLeft, JointType.WristRight, JointType.SpineBase };
         private CameraSpacePoint[] lastPositions = new CameraSpacePoint[4];
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
@@ -169,7 +164,7 @@ namespace S3cR3T_G4rD3N
             }
         }
 
-        // [ME] the wild garden: 30 plants in three rows, back row first (it is drawn first, so it lies behind).
+        // [ME] the wild garden: 30 plants in four rows, back row first (it is drawn first, so it lies behind).
         // AddPlant(drawing 1-6, x = centre from 0 (left) to 1 (right), size = height as part of the screen height,
         //          mirrored, opacity). Back = small and dim, front = big and bright: that gives depth.
         private void BuildGarden()
