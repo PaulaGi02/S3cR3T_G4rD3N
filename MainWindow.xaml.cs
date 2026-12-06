@@ -96,6 +96,7 @@ namespace S3cR3T_G4rD3N
         private float smallConfidence = 0;      // crouched, making yourself small
         private float bigConfidence = 0;        // arms spread wide, making yourself big
         private float grabConfidence = 0;       // reaching forward and pulling the hand back
+        private const float GESTURE_ON = 0.6f;  // above this a gesture counts as done
 
 
         //Speech API: rule Silence + words 
@@ -509,9 +510,10 @@ namespace S3cR3T_G4rD3N
         // [ME] checks all six rules once per frame: good / bad / neither (= neutral, nothing changes)
         private void CheckRules()
         {
-            // Space: rule follows in the VGB step (until then neutral)
-            ruleGood[(int)Rule.Space] = false;
-            ruleBad[(int)Rule.Space] = false;
+            // Space: [ME] my VGB gestures: small (crouched) = good, big (arms spread) = bad
+            ruleGood[(int)Rule.Space] = smallConfidence > GESTURE_ON;
+            ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;
+
 
             ruleGood[(int)Rule.Silence] = loudness < QUIET;
             ruleBad[(int)Rule.Silence] = loudness > LOUD;
@@ -522,12 +524,10 @@ namespace S3cR3T_G4rD3N
             ruleGood[(int)Rule.Patience] = movement < STILL;
             ruleBad[(int)Rule.Patience] = movement > RESTLESS;
 
-            // [CLASS] Topic 06: hand states (Open, Closed, Lasso, Unknown, NotTracked)
-            // [ME] a fist = taking (bad); an open hand without a fist = giving (good); anything else = neutral
-            bool fist = visitor.HandLeftState == HandState.Closed || visitor.HandRightState == HandState.Closed;
-            bool openHand = visitor.HandLeftState == HandState.Open || visitor.HandRightState == HandState.Open;
-            ruleGood[(int)Rule.Grasp] = openHand && !fist;
-            ruleBad[(int)Rule.Grasp] = fist;
+            // Grasp: [ME] my VGB gesture Grab = taking from the garden (bad); not grabbing = good
+            // (replaces the hand states, which are not detected at 3.3 m)
+            ruleBad[(int)Rule.Grasp] = grabConfidence > GESTURE_ON;
+            ruleGood[(int)Rule.Grasp] = !ruleBad[(int)Rule.Grasp];
 
             // Future (seedlings): never grow from behaviour, only from calm words
             ruleGood[(int)Rule.Future] = false;

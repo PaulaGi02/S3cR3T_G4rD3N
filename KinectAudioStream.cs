@@ -1,5 +1,6 @@
-﻿// [CLASS] Topic 11: KinectAudioStream.cs from Canvas, unchanged except the namespace.
+﻿// [CLASS] Topic 11: KinectAudioStream.cs from Canvas, unchanged except the namespace and the Level property
 // Converts the Kinect audio (32-bit float) into the format the Speech API needs (16-bit integer).
+
 namespace S3cR3T_G4rD3N
 {
     using System;
@@ -20,6 +21,11 @@ namespace S3cR3T_G4rD3N
 
         /// Gets or sets a value indicating whether speech recognition is active
         public bool SpeechActive { get; set; }
+
+        // [ME] added: the loudest sample of the last block of audio, from 0 (silent) to 1 (maximum).
+        // Used for the Silence plants, because the Speech API's own audio level (AudioLevelUpdated)
+        // always stayed at 0 with the Kinect microphones.
+        public float Level { get; private set; }
 
         /// CanRead property
         public override bool CanRead
@@ -124,6 +130,8 @@ namespace S3cR3T_G4rD3N
                 }
             }
 
+            float loudest = 0;   // [ME] added for Level
+
             // Convert each float audio sample to short
             for (int i = 0; i < count / sizeof(short); i++)
             {
@@ -140,6 +148,10 @@ namespace S3cR3T_G4rD3N
                     sample = -1.0f;
                 }
 
+
+                if (Math.Abs(sample) > loudest) loudest = Math.Abs(sample);   // [ME] added for Level
+
+
                 // Scale float to the range (short.MinValue, short.MaxValue] and then 
                 // convert to 16-bit signed with proper rounding
                 short convertedSample = Convert.ToInt16(sample * short.MaxValue);
@@ -149,6 +161,7 @@ namespace S3cR3T_G4rD3N
                 System.Buffer.BlockCopy(local, 0, buffer, offset + (i * sizeof(short)), sizeof(short));
             }
 
+            Level = loudest;     // added for Level
             return count;
         }
     }
