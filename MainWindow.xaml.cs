@@ -27,7 +27,6 @@ namespace S3cR3T_G4rD3N
     public partial class MainWindow : Window
     {
         // Kinect
-
         // [CLASS] Topic 06 / T11 BodyFrameManager: sensor, body reader and the array for the bodies
         private KinectSensor sensor;
         private BodyFrameReader bodyFrameReader;
@@ -39,7 +38,6 @@ namespace S3cR3T_G4rD3N
         private const int NOBODY_FRAMES = 30;      // 1 s without a body before the garden regrows
 
         // shadow
-
         // [CLASS] Topic 05 (as in my Fl0w3R project): body index reader; bodyIndexData: 255 = background, 0-5 = a person
         private BodyIndexFrameReader bodyIndexFrameReader;
         private byte[] bodyIndexData;
@@ -109,10 +107,11 @@ namespace S3cR3T_G4rD3N
         private readonly string[] ancestorWords = { "hello", "ancestor" };
         private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
 
-        // [ME] loudness (0 = silent, 100 = very loud), smoothed:
-        // it jumps up and sinks slowly, so the short pauses between loud words still count as loud
-        private const double QUIET = 15;              // less = good
-        private const double LOUD = 50;               // more = bad, and words do not count; in between = neutral
+        // [ME] loudness = the loudest sample from the Kinect microphones in percent (0 = silent, 100 = maximum),
+        // measured in KinectAudioStream, smoothed: it jumps up at once and sinks slowly, so short pauses between loud words still count as loud
+        // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
+        private const double QUIET = 3;               // less = good
+        private const double LOUD = 40;               // more = bad, and words do not count; in between = neutra
         private const double LOUDNESS_DECAY = 0.97;   // per frame: from loud to quiet in about 1.5 s
         private double loudness = 0;
         private string lastWordText = "-";            // shown in the debug text
@@ -289,10 +288,6 @@ namespace S3cR3T_G4rD3N
 
             // [CLASS] react to recognized words
             recognizer.SpeechRecognized += Recognizer_SpeechRecognized;
-
-            // [ME] the audio level of the same stream, for the Silence flower
-            // [WEB] https://msdn.microsoft.com/en-us/library/dd146751(v=office.14)
-            recognizer.AudioLevelUpdated += Recognizer_AudioLevelUpdated;
 
             // 6. [CLASS] slide 43: recognize words repeatedly and asynchronously
             recognizer.RecognizeAsync(RecognizeMode.Multiple);
@@ -500,9 +495,11 @@ namespace S3cR3T_G4rD3N
                 foreach (Flower f in flowers)
                     f.Update(ruleGood[(int)f.Rule], ruleBad[(int)f.Rule]);
             }
+            // [ME] loudness: sinks slowly, but jumps up at once when the Kinect microphones hear something louder
+            loudness *= LOUDNESS_DECAY;
+            if (kinectAudioStream != null)
+                loudness = Math.Max(loudness, kinectAudioStream.Level * 100);
 
-            // else: the visitor was lost for less than 1 s -> the flowers wait
-            loudness *= LOUDNESS_DECAY; // the measured loudness sinks slowly
 
             UpdateDebugText();
         }
