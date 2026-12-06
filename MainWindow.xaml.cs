@@ -398,25 +398,26 @@ namespace S3cR3T_G4rD3N
             using (BodyFrame bodyFrame = e.FrameReference.AcquireFrame())
             {
                 if (bodyFrame == null) return;
-                // [ADAPTED] Topic 09: the gesture source follows the visitor (the closest body);
-                // changed: only set when the visitor changes, and then the old person's gesture values are cleared
-                if (vgbFrameSource.TrackingId != visitor.TrackingId)
-                {
-                    vgbFrameSource.TrackingId = visitor.TrackingId;
-                    smallConfidence = 0;
-                    bigConfidence = 0;
-                    grabConfidence = 0;
-                }
-
                 bodyFrame.GetAndRefreshBodyData(bodies);
             }
 
             visitor = GetClosestBody();
             if (visitor == null) return;
 
+            // [ADAPTED] Topic 09: the gesture source follows the visitor (the closest body);
+            // changed: only set when the visitor changes, and then the old person's gesture values are cleared
+            if (vgbFrameSource.TrackingId != visitor.TrackingId)
+            {
+                vgbFrameSource.TrackingId = visitor.TrackingId;
+                smallConfidence = 0;
+                bigConfidence = 0;
+                grabConfidence = 0;
+            }
+
             visitorDistance = visitor.Joints[JointType.Head].Position.Z;
             UpdateMovement();
         }
+
 
         // [ADAPTED] Topic 09 (GetClosestBody); changed: uses the bodies array that is already filled
         private Body GetClosestBody()
