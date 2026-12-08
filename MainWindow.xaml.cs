@@ -49,6 +49,12 @@ namespace S3cR3T_G4rD3N
         private const int BYTES_PER_PIXEL = 4;     // blue, green, red, alpha
         private const byte SHADOW_GRAY = 128;      // mid-gray; the Image in MainWindow.xaml adds 60 % opacity
 
+        // start screen
+        // [ME] the start screen waits until the visitor raises both hands, and comes back when the visitor has left
+        private const int HANDS_UP_FRAMES = 20;    // both hands up for about 0.7 s = enter (so it does not happen by accident)
+        private const int LEAVE_FRAMES = 90;       // 3 s without a visitor = back to the start screen for the next visitor
+        private int handsUpFrames = 0;
+
         // the garden 
         // [ME] all plants of the garden (30: every drawing three times), placed in BuildGarden
         private List<Flower> flowers = new List<Flower>();
@@ -101,7 +107,7 @@ namespace S3cR3T_G4rD3N
         private KinectAudioStream kinectAudioStream;
 
         // [ME] words from Nynke Laverman - "Your Ancestor" (2021), https://nynkelaverman.nl/song/your-ancestor
-        private readonly string[] ancestorWords = { "hello", "ancestor" };
+        private readonly string[] ancestorWords = { "hello", "ancestor", "remember", "nature", "climate", "children", "future", "forgivness", "understanding", "exsistance" };
         private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
         private string lastWordText = "-";            // shown in the debug text
 
@@ -255,7 +261,7 @@ namespace S3cR3T_G4rD3N
         private void InitSpeech()
         {
             // [CLASS] the speech recognizer made for the Kinect (US English)
-            RecognizerInfo kinectRecognizerInfo = FindKinectRecognizerInfo();
+            RecognizerInfo kinectRecognizerInfo = FindKinectRecognizerInfo(); 
             if (kinectRecognizerInfo == null) return;    
             recognizer = new SpeechRecognitionEngine(kinectRecognizerInfo);
 
@@ -307,6 +313,7 @@ namespace S3cR3T_G4rD3N
             lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00})";
 
             if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words: nothing is shown
+            if (startScreen.Visibility == Visibility.Visible) return;   // [AI] words only count inside the garden
 
             ShowFallingWord(e.Result.Text);
             foreach (Flower f in flowers) f.WordHeard();
@@ -463,6 +470,23 @@ namespace S3cR3T_G4rD3N
             if (!sensor.IsAvailable) visitor = null;    // no Kinect connected: nobody can be there
             framesWithoutVisitor = (visitor == null) ? framesWithoutVisitor + 1 : 0;
 
+            // [ME] start screen: the garden heals behind it and waits for the next visitor
+            if (startScreen.Visibility == Visibility.Visible)
+            {
+                UpdateStartScreen();
+                foreach (Flower f in flowers) f.Regrow();
+                UpdateDebugText();
+                return;
+            }
+
+            // [ME] the visitor has been gone for 3 s: back to the start screen
+            if (framesWithoutVisitor >= LEAVE_FRAMES)
+            {
+                startScreen.Visibility = Visibility.Visible;
+                return;
+            }
+
+
             // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom
             bool visitorIsSmall = visitor != null && smallConfidence > GESTURE_ON;
 
@@ -480,6 +504,24 @@ namespace S3cR3T_G4rD3N
             }
 
             UpdateDebugText();
+        }
+        // [ME] start screen: both hands above the head for HANDS_UP_FRAMES frames in a row = enter the garden
+        // (same start gesture idea as in my Yuddi project, Assignment 2)
+        // [CLASS] Topic 06: joint positions are in camera space, Y points up, so "higher" = bigger Y
+        private void UpdateStartScreen()
+        {
+            bool handsUp = visitor != null
+                && visitor.Joints[JointType.HandLeft].Position.Y > visitor.Joints[JointType.Head].Position.Y
+                && visitor.Joints[JointType.HandRight].Position.Y > visitor.Joints[JointType.Head].Position.Y;
+            handsUpFrames = handsUp ? handsUpFrames + 1 : 0;
+
+            startStatus.Text = visitor == null ? "Step in front of the garden" : "Raise both hands to enter";
+
+            if (handsUpFrames >= HANDS_UP_FRAMES)
+            {
+                startScreen.Visibility = Visibility.Collapsed;   // the garden appears
+                handsUpFrames = 0;
+            }
         }
 
         // [ME] checks the rules once per frame.

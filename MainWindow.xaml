@@ -29,6 +29,71 @@
         <!-- [ME] recognized words fall into the garden here -->
         <Canvas x:Name="wordCanvas" IsHitTestVisible="False"/>
 
+        <!-- start screen: explains the installation and waits until a visitor raises both hands
+             (UpdateStartScreen in MainWindow.xaml.cs). It lies over the garden but under the shadow,
+             so a visitor already sees their own shadow here ("the garden sees me").
+             Viewbox: designed for 1920 x 1080 and scaled to every screen size. -->
+        <Grid x:Name="startScreen" Background="Black">
+            <Viewbox Stretch="Uniform">
+                <Grid Width="1920" Height="1080" ClipToBounds="True">
+
+                    <!-- my drawings in full bloom (stage 5) on both sides; the dim ones first, so they lie behind -->
+                    <Image Source="/Assets/flower2_5.png" Height="520" Opacity="0.45"
+                           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-120,0,0,0"/>
+                    <Image Source="/Assets/flower1_5.png" Height="780"
+                           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,0"/>
+                    <Image Source="/Assets/flower6_5.png" Height="380" Opacity="0.7"
+                           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="190,0,0,0"/>
+                    <Image Source="/Assets/flower4_5.png" Height="540" Opacity="0.45"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-120,0"
+                           RenderTransformOrigin="0.5,0.5">
+                        <Image.RenderTransform>
+                            <ScaleTransform ScaleX="-1"/>
+                        </Image.RenderTransform>
+                    </Image>
+                    <Image Source="/Assets/flower3_5.png" Height="800"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,0"
+                           RenderTransformOrigin="0.5,0.5">
+                        <Image.RenderTransform>
+                            <ScaleTransform ScaleX="-1"/>
+                        </Image.RenderTransform>
+                    </Image>
+                    <Image Source="/Assets/flower5_5.png" Height="420" Opacity="0.7"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,300,0"/>
+
+                    <!-- the explanation, in the same font and colours as the garden -->
+                    <StackPanel Width="1000" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,110,0,0"
+                                TextElement.FontFamily="Consolas" TextElement.Foreground="White">
+                        <TextBlock Text="S3cR3T G4rD3N" FontSize="80" HorizontalAlignment="Center"/>
+                        <TextBlock Text="a hidden garden that feels how you treat it" FontSize="26" Foreground="#888888"
+                                   HorizontalAlignment="Center" Margin="0,10,0,0"/>
+
+                        <TextBlock Text="HOW TO VISIT" FontSize="24" Foreground="#888888" Margin="0,60,0,12"/>
+                        <TextBlock Text="1  Stand about 3 metres in front of the screen." FontSize="28"/>
+                        <TextBlock Text="   Your gray shadow shows that the garden sees you." FontSize="28" Margin="0,6,0,0"/>
+                        <TextBlock Text="2  Raise both hands above your head to enter." FontSize="28" Margin="0,14,0,0"/>
+                        <TextBlock Text="3  Every kind of plant feels something different." FontSize="28" Margin="0,14,0,0"/>
+                        <TextBlock Text="   Find out what." FontSize="28" Margin="0,6,0,0"/>
+
+                        <TextBlock Text="WHAT THE GARDEN FEELS" FontSize="24" Foreground="#888888" Margin="0,50,0,12"/>
+                        <TextBlock Text="Taking space, coming close, rushing, grabbing: it closes." FontSize="28"/>
+                        <TextBlock Text="Standing still: it recovers a little." FontSize="28" Margin="0,6,0,0"/>
+                        <TextBlock Text="Making yourself small: it blooms again." FontSize="28" Margin="0,6,0,0"/>
+                        <TextBlock Text="The ancestor's words: full bloom. Speak them clearly." FontSize="28" Margin="0,6,0,0"/>
+                        <TextBlock Text="Leaving: it heals for the next visitor." FontSize="28" Margin="0,6,0,0"/>
+
+                        <!-- changes in UpdateStartScreen: "Step in front of the garden" / "Raise both hands to enter" -->
+                        <Border BorderBrush="White" BorderThickness="1" Padding="30,10" HorizontalAlignment="Center"
+                                Margin="0,50,0,0">
+                            <TextBlock x:Name="startStatus" Text="Step in front of the garden" FontSize="34"/>
+                        </Border>
+                        <TextBlock Text="words: Nynke Laverman - Your Ancestor (2021)" FontSize="20" Foreground="#555555"
+                                   HorizontalAlignment="Center" Margin="0,30,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Viewbox>
+        </Grid>
+
         <!-- [ME] visitor's shadow drawn on top of the flowers. Mid-gray, 60 % opacity:
              Stretch="Fill": the whole Kinect view covers the whole garden, so a visitor can shadow every flower -->
         <Image x:Name="shadowImage" Stretch="Fill" Opacity="0.6"/>
