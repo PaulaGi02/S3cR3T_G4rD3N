@@ -5,10 +5,12 @@ using System.Windows.Media.Imaging;
 
 namespace S3cR3T_G4rD3N
 {
-    // The six rules. Every plant follows one of them; plants of the same drawing share a rule.
-    // Future = the seedlings: they never grow from good behaviour, only from calm words,
+
+    // Five rules. Every plant follows one of them; plants of the same drawing share a rule.
+    // Future = the seedlings: they never grow from good behaviour, only from the words, crouching or leaving,
     // and any bad behaviour makes them shrink (the piece "Your Ancestor" speaks to future generations).
-    public enum Rule { Space, Silence, Distance, Patience, Grasp, Future }
+    public enum Rule { Space, Distance, Patience, Grasp, Future }
+
 
     //  One plant of the garden.
     // All plants share this logic. Only their rule (what counts as good or bad behaviour) is different;
@@ -26,7 +28,7 @@ namespace S3cR3T_G4rD3N
     public class Flower
     {
         private const int NUM_STAGES = 5;
-        private const int MAX_BY_BEHAVIOUR = 4;    // good behaviour opens a plant up to stage 4
+        private const int MAX_BY_BEHAVIOUR = 3;    // good behaviour opens a plant up to stage 4
         private const int REACT_FRAMES = 5;        // about 0.17 s at 30 frames per second: feels immediate
         private const int SHRINK_FRAMES = 27;      // while bad: one stage smaller every 0.9 s (after the first step at once)
         private const int GROW_FRAMES = 36;        // while good: one stage bigger every 1.2 s 

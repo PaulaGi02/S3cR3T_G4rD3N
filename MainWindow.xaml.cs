@@ -56,31 +56,30 @@ namespace S3cR3T_G4rD3N
         // [ME] the 6 drawings x 5 stages, loaded once and shared by all plants of the same kind
         private BitmapImage[][] drawings = new BitmapImage[6][];
 
-        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 = Silence ... 6 = Future (seedlings).
-        // Swap the entries to give a rule to another drawing.
-        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Silence, Rule.Distance, Rule.Patience, Rule.Grasp, Rule.Future };
-
-        // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
-        private bool[] ruleGood = new bool[6];
-        private bool[] ruleBad = new bool[6];
-        // the same five flowers, for loops
-
         // [ADAPTED] DispatcherTimer as in my Fl0w3R project; changed: here it runs the garden about 30 times per second
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
+        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 and 4 = Patience, 3 = Distance,
+        // 5 = Grasp, 6 = Future (seedlings). Swap the entries to give a rule to another drawing.
+        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Distance, Rule.Patience, Rule.Grasp, Rule.Future };
+
+        // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
+        private bool[] ruleGood = new bool[5];
+        private bool[] ruleBad = new bool[5];
+
         // rule: Distance
         // [ME] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06: camera space is in metres)
         private const float TOO_CLOSE = 2.4f;      // closer than this = bad (measured: visitor normally stands at about 3.3 m)
-        private const float FAR_ENOUGH = 2.9f;     // further away than this = good; in between = neutral
         private float visitorDistance = 0;
 
-        // rule: Patience
-        // [ME] how much the visitor moves: how far four joints moved since the last frame, added up and smoothed
-        private const double STILL = 0.09;         // metres per frame: less = good (measured: about 0.07 when standing still at 3.3 m)
-        private const double RESTLESS = 0.15;      // more = bad (measured: 0.1 - 0.6 when moving); in between = neutral
-        private readonly JointType[] movementJoints = { JointType.Head, JointType.WristLeft, JointType.WristRight, JointType.SpineBase };
-        private CameraSpacePoint[] lastPositions = new CameraSpacePoint[4];
+        // rule: Patience + standing still
+        // [ME] how much the visitor's body moves: how far the middle of the body (the SpineMid joint)
+        // moved since the last frame, smoothed. Arm gestures (Big, Grab) do not move it, only walking and stepping.
+        // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
+        private const double STILL = 0.012;        // metres per frame: less = standing still -> the plants grow back to stage 3
+        private const double RESTLESS = 0.02;      // more = walking around -> bad for the Patience plants; in between = neutral
+        private CameraSpacePoint lastCentre;       // the middle of the body in the last frame
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
         private double movement = 0;
 
@@ -96,8 +95,7 @@ namespace S3cR3T_G4rD3N
         private const float GESTURE_ON = 0.6f;  // above this a gesture counts as done
 
 
-        //Speech API: rule Silence + words 
-
+        //Speech API: words 
         // [CLASS] Topic 11: speech engine and the converted Kinect audio stream
         private SpeechRecognitionEngine recognizer;
         private KinectAudioStream kinectAudioStream;
@@ -105,22 +103,12 @@ namespace S3cR3T_G4rD3N
         // [ME] words from Nynke Laverman - "Your Ancestor" (2021), https://nynkelaverman.nl/song/your-ancestor
         private readonly string[] ancestorWords = { "hello", "ancestor" };
         private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
-
-        // [ME] loudness = the loudest sample from the Kinect microphones in percent (0 = silent, 100 = maximum),
-        // measured in KinectAudioStream, smoothed: it jumps up at once and sinks slowly, so short pauses between loud words still count as loud
-        // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
-        private const double QUIET = 3;               // less = good
-        private const double LOUD = 40;               // more = bad, and words do not count; in between = neutra
-        private const double LOUDNESS_DECAY = 0.97;   // per frame: from loud to quiet in about 1.5 s
-        private double loudness = 0;
         private string lastWordText = "-";            // shown in the debug text
 
         // [ME] falling words
-        private const double WORD_START_Y = 150;      // pixels from the top 
-        private const double WORD_SIZE_CALM = 40;     // font size of a calm word
-        private const double WORD_SIZE_LOUD = 64;     // font size of a shouted word
-        private const double WORD_FALL_CALM = 4.0;    // seconds: a calm word sinks slowly into the soil
-        private const double WORD_FALL_LOUD = 0.8;    // seconds: a shouted word drops fast and vanishes
+        private const double WORD_SIZE = 40;          // font size
+        private const double WORD_FALL = 4.0;         // seconds: the word sinks slowly into the soil
+        private const double WORD_START_Y = 150;      // pixels from the top where a word appears
         private Random random = new Random();         // [ADAPTED] Random as in my Fl0w3R project (Topic 05)
 
 
@@ -312,29 +300,28 @@ namespace S3cR3T_G4rD3N
             return null;
         }
 
-        // [ADAPTED] Topic 11; changed: confidence and loudness are checked, the word is shown, and a calm word lets flowers bloom one stage.
-        // loudness still holds the level of the spoken word here, because it sinks slowly
+
+        // [ADAPTED] Topic 11; changed: the confidence is checked, the word is shown, and every flower opens one stage
         private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
         {
-            lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00}, loudness {loudness:0})";
+            lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00})";
 
             if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words: nothing is shown
 
-            bool calm = loudness <= LOUD;                         // shouted: the garden does not open for commands
-            ShowFallingWord(e.Result.Text, calm);
-            if (calm)
-                foreach (Flower f in flowers) f.WordHeard();
+            ShowFallingWord(e.Result.Text);
+            foreach (Flower f in flowers) f.WordHeard();
         }
 
-        // [ME] shows a recognized word as white text that falls into the garden calm = sinks slowly into the soil and fades; shouted = bigger, drops fast and vanishes.
+        // [ME] shows a recognized word as white text that sinks slowly into the garden and fades
         // [WEB] https://learn.microsoft.com/en-us/dotnet/framework/wpf/graphics-multimedia/property-animation-techniques-overview
-        private void ShowFallingWord(string word, bool calm)
+        private void ShowFallingWord(string word)
         {
             TextBlock text = new TextBlock();
             text.Text = word;
             text.Foreground = Brushes.White;
             text.FontFamily = new FontFamily("Consolas");
-            text.FontSize = calm ? WORD_SIZE_CALM : WORD_SIZE_LOUD;
+            text.FontSize = WORD_SIZE;
+
 
             // start at a random place near the top of the screen
             double startX = random.Next(100, (int)wordCanvas.ActualWidth - 400);
@@ -343,7 +330,7 @@ namespace S3cR3T_G4rD3N
             wordCanvas.Children.Add(text);
 
             // fall down to the soil (just above the bottom of the screen) and fade out at the same time
-            TimeSpan duration = TimeSpan.FromSeconds(calm ? WORD_FALL_CALM : WORD_FALL_LOUD);
+            TimeSpan duration = TimeSpan.FromSeconds(WORD_FALL);
             DoubleAnimation fall = new DoubleAnimation(WORD_START_Y, wordCanvas.ActualHeight - 80, duration);
             DoubleAnimation fade = new DoubleAnimation(1, 0, duration);
             fade.Completed += (s, args) => wordCanvas.Children.Remove(text);   // remove the word when it is invisible
@@ -445,22 +432,21 @@ namespace S3cR3T_G4rD3N
             }
         }
 
-        // [ME] how much the visitor moved since the last frame (for the Patience flower)
+        // [ME] how far the middle of the visitor's body moved since the last frame
+        // (SpineMid = the joint in the middle of the back, so moving only the arms does not count)
         private void UpdateMovement()
         {
+            CameraSpacePoint centre = visitor.Joints[JointType.SpineMid].Position;
             double moved = 0;
-            for (int j = 0; j < movementJoints.Length; j++)
-            {
-                CameraSpacePoint p = visitor.Joints[movementJoints[j]].Position;
-                if (visitor.TrackingId == lastTrackingId)       // only compare with the same person
-                    moved += Distance(p, lastPositions[j]);
-                lastPositions[j] = p;
-            }
+            if (visitor.TrackingId == lastTrackingId)           // only compare with the same person
+                moved = Distance(centre, lastCentre);
+            lastCentre = centre;
             lastTrackingId = visitor.TrackingId;
 
             // smoothing: 90 % old value + 10 % new value, so a single jumpy frame does not count much
             movement = 0.9 * movement + 0.1 * moved;
         }
+
 
         // [ME] distance between two points in metres (Pythagoras in 3D)
         private double Distance(CameraSpacePoint a, CameraSpacePoint b)
@@ -492,42 +478,33 @@ namespace S3cR3T_G4rD3N
                 foreach (Flower f in flowers)
                     f.Update(ruleGood[(int)f.Rule], ruleBad[(int)f.Rule]);
             }
-            // [ME] loudness: sinks slowly, but jumps up at once when the Kinect microphones hear something louder
-            loudness *= LOUDNESS_DECAY;
-            if (kinectAudioStream != null)
-                loudness = Math.Max(loudness, kinectAudioStream.Level * 100);
-
 
             UpdateDebugText();
         }
 
-        // [ME] checks all six rules once per frame: good / bad / neither (= neutral, nothing changes)
+        // [ME] checks the rules once per frame.
+        // bad: every kind of plant has its own rule (see Rule in Flower.cs)
+        // good: the same for every plant: the visitor stands still and does nothing that is bad for this plant.
+        //       Standing still only brings the plants back to stage 3 (Flower.cs); full bloom needs
+        //       crouching, leaving or the words.
         private void CheckRules()
         {
-            // Space: [ME] my VGB gesture Big (arms spread) = bad.
-            // Small is no longer part of this rule: making yourself small heals the whole garden (GardenTimer_Tick)
-            ruleGood[(int)Rule.Space] = false;
-            ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;
-
-            ruleGood[(int)Rule.Silence] = loudness < QUIET;
-            ruleBad[(int)Rule.Silence] = loudness > LOUD;
-
-            ruleGood[(int)Rule.Distance] = visitorDistance > FAR_ENOUGH;
-            ruleBad[(int)Rule.Distance] = visitorDistance < TOO_CLOSE;
-
-            ruleGood[(int)Rule.Patience] = movement < STILL;
-            ruleBad[(int)Rule.Patience] = movement > RESTLESS;
-
-            // Grasp: [ME] my VGB gesture Grab = taking from the garden (bad); not grabbing = good
-            // (replaces the hand states, which are not detected at 3.3 m)
-            ruleBad[(int)Rule.Grasp] = grabConfidence > GESTURE_ON;
-            ruleGood[(int)Rule.Grasp] = !ruleBad[(int)Rule.Grasp];
-
-            // Future (seedlings): never grow from behaviour, only from calm words
-            ruleGood[(int)Rule.Future] = false;
-            ruleBad[(int)Rule.Future] = ruleBad[(int)Rule.Space] || ruleBad[(int)Rule.Silence] || ruleBad[(int)Rule.Distance]
+            ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;          // arms spread wide (my VGB gesture Big)
+            ruleBad[(int)Rule.Distance] = visitorDistance < TOO_CLOSE;      // stepping too close to the garden
+            ruleBad[(int)Rule.Patience] = movement > RESTLESS;              // walking around
+            ruleBad[(int)Rule.Grasp] = grabConfidence > GESTURE_ON;         // grabbing (my VGB gesture Grab)
+            ruleBad[(int)Rule.Future] = ruleBad[(int)Rule.Space] || ruleBad[(int)Rule.Distance]
                                         || ruleBad[(int)Rule.Patience] || ruleBad[(int)Rule.Grasp];
+
+            bool still = movement < STILL;
+            for (int r = 0; r < ruleGood.Length; r++)
+                ruleGood[r] = still && !ruleBad[r];
+
+            // the seedlings never grow from behaviour, only from the words, crouching or leaving
+            ruleGood[(int)Rule.Future] = false;
         }
+
+
 
 
         // [ME] Shows the measured values and the state of every flower in the top left corner
@@ -537,7 +514,7 @@ namespace S3cR3T_G4rD3N
             sb.AppendLine("D = hide   Esc = close");
             sb.AppendLine("Kinect: " + (sensor.IsAvailable ? "connected" : "NOT connected"));
             sb.AppendLine(recognizer == null ? "speech: NO Kinect speech recognizer (language pack missing?)"
-                                             : $"speech: loudness {loudness:0.0}   last word: {lastWordText}");
+                                             : $"speech: last word {lastWordText}");
 
 
             if (visitor != null)
@@ -551,7 +528,7 @@ namespace S3cR3T_G4rD3N
             }
             sb.AppendLine();
 
-            for (int r = 0; r < 6; r++)
+            for (int r = 0; r < ruleGood.Length; r++)
                 sb.AppendLine($"{(Rule)r,-9} {(ruleBad[r] ? "bad" : ruleGood[r] ? "good" : "neutral")}");
 
 
