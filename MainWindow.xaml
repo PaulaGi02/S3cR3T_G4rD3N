@@ -76,7 +76,7 @@
                         <TextBlock Text="   Find out what." FontSize="28" Margin="0,6,0,0"/>
 
                         <TextBlock Text="WHAT THE GARDEN FEELS" FontSize="24" Foreground="#888888" Margin="0,50,0,12"/>
-                        <TextBlock Text="Taking space, coming close, rushing, grabbing: it closes." FontSize="28"/>
+                        <TextBlock Text="Taking space, rushing, grabbing: it closes." FontSize="28"/>
                         <TextBlock Text="Standing still: it recovers a little." FontSize="28" Margin="0,6,0,0"/>
                         <TextBlock Text="Making yourself small: it blooms again." FontSize="28" Margin="0,6,0,0"/>
                         <TextBlock Text="The ancestor's words: full bloom. Speak them clearly." FontSize="28" Margin="0,6,0,0"/>

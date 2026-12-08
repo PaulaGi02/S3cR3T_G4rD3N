@@ -52,7 +52,7 @@ namespace S3cR3T_G4rD3N
         // start screen
         // [ME] the start screen waits until the visitor raises both hands, and comes back when the visitor has left
         private const int HANDS_UP_FRAMES = 30;    // both hands up for about 1 s = enter (so it does not happen by accident)
-        private const int LEAVE_FRAMES = 90;       // 3 s without a visitor = back to the start screen for the next visitor
+        private const int LEAVE_FRAMES = 300;       // 10 s without a visitor = back to the start screen for the next visitor
         private int handsUpFrames = 0;
 
         // the garden 
@@ -66,18 +66,13 @@ namespace S3cR3T_G4rD3N
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
-        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 and 4 = Patience, 3 = Distance,
-        // 5 = Grasp, 6 = Future (seedlings). Swap the entries to give a rule to another drawing.
-        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Distance, Rule.Patience, Rule.Grasp, Rule.Future };
+        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 and 4 = Patience, 3 and 5 = Grasp,
+        // 6 = Future (seedlings). Swap the entries to give a rule to another drawing.
+        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Grasp, Rule.Patience, Rule.Grasp, Rule.Future };
 
         // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
-        private bool[] ruleGood = new bool[5];
-        private bool[] ruleBad = new bool[5];
-
-        // rule: Distance
-        // [ME] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06: camera space is in metres)
-        private const float TOO_CLOSE = 2.4f;      // closer than this = bad (measured: visitor normally stands at about 3.3 m)
-        private float visitorDistance = 0;
+        private bool[] ruleGood = new bool[4];
+        private bool[] ruleBad = new bool[4];
 
         // rule: Patience + standing still
         // [ME] how much the visitor's body moves: how far the middle of the body (the SpineMid joint)
@@ -100,6 +95,15 @@ namespace S3cR3T_G4rD3N
         private float grabConfidence = 0;       // reaching forward and pulling the hand back
         private const float GESTURE_ON = 0.6f;  // above this a gesture counts as done
 
+        // [ME] a grab is a short movement: when it is recognized, the Grasp rule stays "bad" for this many frames,
+        // so even a quick grab lasts long enough for the plants to react (they need 5 frames in a row, see Flower.cs)
+        private const int GRAB_HOLD_FRAMES = 15;   // 0.5 s
+        private int grabHold = 0;
+
+        // [ME] crouching: VGB "Small" can drop out for a moment (while going down, or when standing closer),
+        // so a recognized "Small" keeps the garden healing for this many frames
+        private const int SMALL_HOLD_FRAMES = 30;  // 1 s
+        private int smallHold = 0;
 
         //Speech API: words 
         // [CLASS] Topic 11: speech engine and the converted Kinect audio stream
@@ -397,7 +401,6 @@ namespace S3cR3T_G4rD3N
                 grabConfidence = 0;
             }
 
-            visitorDistance = visitor.Joints[JointType.Head].Position.Z;
             UpdateMovement();
         }
 
@@ -487,8 +490,12 @@ namespace S3cR3T_G4rD3N
             }
 
 
-            // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom
-            bool visitorIsSmall = visitor != null && smallConfidence > GESTURE_ON;
+            // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom.
+            // A recognized "Small" counts for SMALL_HOLD_FRAMES frames, so a short drop-out does not interrupt it
+            if (visitor != null && smallConfidence > GESTURE_ON) smallHold = SMALL_HOLD_FRAMES;
+            else if (smallHold > 0) smallHold--;
+            bool visitorIsSmall = smallHold > 0;
+
 
             if (framesWithoutVisitor >= NOBODY_FRAMES || visitorIsSmall)
             {
@@ -551,14 +558,23 @@ namespace S3cR3T_G4rD3N
         // good: the same for every plant: the visitor stands still and does nothing that is bad for this plant.
         //       Standing still only brings the plants back to stage 3 (Flower.cs); full bloom needs
         //       crouching, leaving or the words.
+        // [ME] checks the rules once per frame.
+        // bad: every kind of plant has its own rule (see Rule in Flower.cs)
+        // good: the same for every plant: the visitor stands still and does nothing that is bad for this plant.
+        //       Standing still only brings the plants back to stage 3 (Flower.cs); full bloom needs
+        //       crouching, leaving or the words.
         private void CheckRules()
         {
             ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;          // arms spread wide (my VGB gesture Big)
-            ruleBad[(int)Rule.Distance] = visitorDistance < TOO_CLOSE;      // stepping too close to the garden
             ruleBad[(int)Rule.Patience] = movement > RESTLESS;              // walking around
-            ruleBad[(int)Rule.Grasp] = grabConfidence > GESTURE_ON;         // grabbing (my VGB gesture Grab)
-            ruleBad[(int)Rule.Future] = ruleBad[(int)Rule.Space] || ruleBad[(int)Rule.Distance]
-                                        || ruleBad[(int)Rule.Patience] || ruleBad[(int)Rule.Grasp];
+
+            // grabbing (my VGB gesture Grab): a recognized grab counts as bad for GRAB_HOLD_FRAMES frames
+            if (grabConfidence > GESTURE_ON) grabHold = GRAB_HOLD_FRAMES;
+            else if (grabHold > 0) grabHold--;
+            ruleBad[(int)Rule.Grasp] = grabHold > 0;
+
+            // the seedlings shrink with any bad behaviour (computed last, after the other three)
+            ruleBad[(int)Rule.Future] = ruleBad[(int)Rule.Space] || ruleBad[(int)Rule.Patience] || ruleBad[(int)Rule.Grasp];
 
             bool still = movement < STILL;
             for (int r = 0; r < ruleGood.Length; r++)
@@ -567,8 +583,6 @@ namespace S3cR3T_G4rD3N
             // the seedlings never grow from behaviour, only from the words, crouching or leaving
             ruleGood[(int)Rule.Future] = false;
         }
-
-
 
 
         // [ME] Shows the measured values and the state of every flower in the top left corner
@@ -583,7 +597,6 @@ namespace S3cR3T_G4rD3N
 
             if (visitor != null)
             {
-                sb.AppendLine($"visitor: distance {visitorDistance:0.00} m   movement {movement:0.000}");
                 sb.AppendLine($"gestures: small {smallConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}");
                 sb.AppendLine($"hands above head: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
             }

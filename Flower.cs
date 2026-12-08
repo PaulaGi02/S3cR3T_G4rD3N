@@ -9,7 +9,7 @@ namespace S3cR3T_G4rD3N
     // Five rules. Every plant follows one of them; plants of the same drawing share a rule.
     // Future = the seedlings: they never grow from good behaviour, only from the words, crouching or leaving,
     // and any bad behaviour makes them shrink (the piece "Your Ancestor" speaks to future generations).
-    public enum Rule { Space, Distance, Patience, Grasp, Future }
+    public enum Rule { Space, Patience, Grasp, Future }
 
 
     //  One plant of the garden.
