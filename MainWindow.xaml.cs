@@ -51,7 +51,7 @@ namespace S3cR3T_G4rD3N
 
         // start screen
         // [ME] the start screen waits until the visitor raises both hands, and comes back when the visitor has left
-        private const int HANDS_UP_FRAMES = 20;    // both hands up for about 0.7 s = enter (so it does not happen by accident)
+        private const int HANDS_UP_FRAMES = 30;    // both hands up for about 1 s = enter (so it does not happen by accident)
         private const int LEAVE_FRAMES = 90;       // 3 s without a visitor = back to the start screen for the next visitor
         private int handsUpFrames = 0;
 
@@ -313,7 +313,7 @@ namespace S3cR3T_G4rD3N
             lastWordText = $"{e.Result.Text}  (confidence {e.Result.Confidence:0.00})";
 
             if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words: nothing is shown
-            if (startScreen.Visibility == Visibility.Visible) return;   // [AI] words only count inside the garden
+            if (startScreen.Visibility == Visibility.Visible) return;   // [ME] words only count inside the garden
 
             ShowFallingWord(e.Result.Text);
             foreach (Flower f in flowers) f.WordHeard();
@@ -505,17 +505,31 @@ namespace S3cR3T_G4rD3N
 
             UpdateDebugText();
         }
-        // [ME] start screen: both hands above the head for HANDS_UP_FRAMES frames in a row = enter the garden
-        // (same start gesture idea as in my Yuddi project, Assignment 2)
-        // [CLASS] Topic 06: joint positions are in camera space, Y points up, so "higher" = bigger Y
+        // [ADAPTED] start mechanism from my Yuddi project (Assignment 2, CheckRestart and ChooseDuration):
+        // the status line tells the visitor what to do; both hands above the head for 2 s = enter the garden.
         private void UpdateStartScreen()
         {
-            bool handsUp = visitor != null
-                && visitor.Joints[JointType.HandLeft].Position.Y > visitor.Joints[JointType.Head].Position.Y
-                && visitor.Joints[JointType.HandRight].Position.Y > visitor.Joints[JointType.Head].Position.Y;
-            handsUpFrames = handsUp ? handsUpFrames + 1 : 0;
+            if (visitor == null)
+            {
+                startStatus.Text = "Step in front of the garden, about 3 m away";
+                handsUpFrames = 0;
+                return;
+            }
 
-            startStatus.Text = visitor == null ? "Step in front of the garden" : "Raise both hands to enter";
+            bool leftUp = IsHandUp(JointType.HandLeft);
+            bool rightUp = IsHandUp(JointType.HandRight);
+
+            if (leftUp && rightUp)
+            {
+                handsUpFrames++;
+                int secondsLeft = (HANDS_UP_FRAMES - handsUpFrames) / 30 + 1;   // 30 frames = 1 s
+                startStatus.Text = "Keep them up ... " + secondsLeft;
+            }
+            else
+            {
+                handsUpFrames = 0;
+                startStatus.Text = (leftUp || rightUp) ? "Now the other hand too" : "Found you! Raise both hands above your head";
+            }
 
             if (handsUpFrames >= HANDS_UP_FRAMES)
             {
@@ -523,6 +537,14 @@ namespace S3cR3T_G4rD3N
                 handsUpFrames = 0;
             }
         }
+
+        // [ADAPTED] IsHandUp from my Yuddi project; changed: camera space instead of screen space
+        // ([CLASS] Topic 06: in camera space Y points up, so a higher hand has a bigger Y than the head)
+        private bool IsHandUp(JointType hand)
+        {
+            return visitor.Joints[hand].Position.Y > visitor.Joints[JointType.Head].Position.Y;
+        }
+
 
         // [ME] checks the rules once per frame.
         // bad: every kind of plant has its own rule (see Rule in Flower.cs)
@@ -563,6 +585,7 @@ namespace S3cR3T_G4rD3N
             {
                 sb.AppendLine($"visitor: distance {visitorDistance:0.00} m   movement {movement:0.000}");
                 sb.AppendLine($"gestures: small {smallConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}");
+                sb.AppendLine($"hands above head: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
             }
             else
             {

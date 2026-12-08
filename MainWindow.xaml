@@ -71,7 +71,7 @@
                         <TextBlock Text="HOW TO VISIT" FontSize="24" Foreground="#888888" Margin="0,60,0,12"/>
                         <TextBlock Text="1  Stand about 3 metres in front of the screen." FontSize="28"/>
                         <TextBlock Text="   Your gray shadow shows that the garden sees you." FontSize="28" Margin="0,6,0,0"/>
-                        <TextBlock Text="2  Raise both hands above your head to enter." FontSize="28" Margin="0,14,0,0"/>
+                        <TextBlock Text="2  Raise both hands above your head for 2 seconds." FontSize="28" Margin="0,14,0,0"/>
                         <TextBlock Text="3  Every kind of plant feels something different." FontSize="28" Margin="0,14,0,0"/>
                         <TextBlock Text="   Find out what." FontSize="28" Margin="0,6,0,0"/>
 
