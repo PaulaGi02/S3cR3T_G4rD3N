@@ -50,7 +50,6 @@ namespace S3cR3T_G4rD3N
         private const byte SHADOW_GRAY = 128;      // mid-gray; the Image in MainWindow.xaml adds 60 % opacity
 
         // the garden 
-
         // [ME] all plants of the garden (30: every drawing three times), placed in BuildGarden
         private List<Flower> flowers = new List<Flower>();
 
@@ -70,16 +69,16 @@ namespace S3cR3T_G4rD3N
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
-        // rule: Patience
-        // [ME] how much visitors move, how far four joints moved since last frame
-        private const double STILL = 0.09;        // metres per frame: less = good (measured: about 0.07 when standing still at 3.3 m)
-        private const double RESTLESS = 0.15;     // more = bad (measured: 0.1 - 0.6 when moving); in between = neutral
+        // rule: Distance
+        // [ME] how far the visitor's head is from the sensor, in metres ([CLASS] Topic 06: camera space is in metres)
+        private const float TOO_CLOSE = 2.4f;      // closer than this = bad (measured: visitor normally stands at about 3.3 m)
+        private const float FAR_ENOUGH = 2.9f;     // further away than this = good; in between = neutral
         private float visitorDistance = 0;
 
-        // rule: Distance
-        // [ME]how far the visitor's head is from the sensor, in metres ([CLASS] Tpoic 6: camera space in metres)
-        private const double TOO_CLOSE = 2.4f;        // metres per frame: less = good
-        private const double FAR_ENOUGH = 2.9f;      // more = bad; in between = neutral
+        // rule: Patience
+        // [ME] how much the visitor moves: how far four joints moved since the last frame, added up and smoothed
+        private const double STILL = 0.09;         // metres per frame: less = good (measured: about 0.07 when standing still at 3.3 m)
+        private const double RESTLESS = 0.15;      // more = bad (measured: 0.1 - 0.6 when moving); in between = neutral
         private readonly JointType[] movementJoints = { JointType.Head, JointType.WristLeft, JointType.WristRight, JointType.SpineBase };
         private CameraSpacePoint[] lastPositions = new CameraSpacePoint[4];
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
@@ -90,7 +89,7 @@ namespace S3cR3T_G4rD3N
         private VisualGestureBuilderFrameSource vgbFrameSource;
         private VisualGestureBuilderFrameReader vgbFrameReader;
 
-        // [AI] confidence of my three gestures in the newest gesture frame (0 = no, 1 = sure), shown in the debug text
+        // [ME] confidence of my three gestures in the newest gesture frame (0 = no, 1 = sure), shown in the debug text
         private float smallConfidence = 0;      // crouched, making yourself small
         private float bigConfidence = 0;        // arms spread wide, making yourself big
         private float grabConfidence = 0;       // reaching forward and pulling the hand back
@@ -313,12 +312,6 @@ namespace S3cR3T_G4rD3N
             return null;
         }
 
-        // [ME] Speech API reports audio level several times per second (0 = silent, 100 = very loud)
-        private void Recognizer_AudioLevelUpdated(object sender, AudioLevelUpdatedEventArgs e)
-        {
-            if (e.AudioLevel > loudness) loudness = e.AudioLevel;   // jump up at once; GardenTimer_Tick lets it sink slowly
-        }
-
         // [ADAPTED] Topic 11; changed: confidence and loudness are checked, the word is shown, and a calm word lets flowers bloom one stage.
         // loudness still holds the level of the spoken word here, because it sinks slowly
         private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
@@ -484,11 +477,15 @@ namespace S3cR3T_G4rD3N
             if (!sensor.IsAvailable) visitor = null;    // no Kinect connected: nobody can be there
             framesWithoutVisitor = (visitor == null) ? framesWithoutVisitor + 1 : 0;
 
-            if (framesWithoutVisitor >= NOBODY_FRAMES)
+            // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom
+            bool visitorIsSmall = visitor != null && smallConfidence > GESTURE_ON;
+
+            if (framesWithoutVisitor >= NOBODY_FRAMES || visitorIsSmall)
             {
-                // nobody there for 1 s: the garden heals
+                // nobody there for 1 s, or the visitor makes themselves small: the garden heals
                 foreach (Flower f in flowers) f.Regrow();
             }
+
             else if (visitor != null)
             {
                 CheckRules();
@@ -507,10 +504,10 @@ namespace S3cR3T_G4rD3N
         // [ME] checks all six rules once per frame: good / bad / neither (= neutral, nothing changes)
         private void CheckRules()
         {
-            // Space: [ME] my VGB gestures: small (crouched) = good, big (arms spread) = bad
-            ruleGood[(int)Rule.Space] = smallConfidence > GESTURE_ON;
+            // Space: [ME] my VGB gesture Big (arms spread) = bad.
+            // Small is no longer part of this rule: making yourself small heals the whole garden (GardenTimer_Tick)
+            ruleGood[(int)Rule.Space] = false;
             ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;
-
 
             ruleGood[(int)Rule.Silence] = loudness < QUIET;
             ruleBad[(int)Rule.Silence] = loudness > LOUD;
@@ -540,7 +537,7 @@ namespace S3cR3T_G4rD3N
             sb.AppendLine("D = hide   Esc = close");
             sb.AppendLine("Kinect: " + (sensor.IsAvailable ? "connected" : "NOT connected"));
             sb.AppendLine(recognizer == null ? "speech: NO Kinect speech recognizer (language pack missing?)"
-                                             : $"speech: loudness {loudness:0}   last word: {lastWordText}");
+                                             : $"speech: loudness {loudness:0.0}   last word: {lastWordText}");
 
 
             if (visitor != null)
