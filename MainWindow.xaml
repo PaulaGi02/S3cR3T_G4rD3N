@@ -106,7 +106,7 @@
                                 Margin="0,50,0,0">
                             <TextBlock x:Name="startStatus" Text="Step in front of the garden" FontSize="34"/>
                         </Border>
-                        <!-- [AI] QR code to the song on Spotify (generated with code, see the documentation). It is on this
+                        <!-- QR code to the song on Spotify (generated with code, see the documentation). It is on this
                              first page because this page stays visible: visitors can walk up to the screen and scan it -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,40,0,0">
                             <Image Source="/Assets/qr_your_ancestor.png" Width="140" Height="140"
