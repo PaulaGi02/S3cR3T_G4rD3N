@@ -14,19 +14,18 @@ using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using Microsoft.Kinect.VisualGestureBuilder;
 
-
 // S3cR3T G4rD3N - SM3603 Final Project
 // SOURCE LEGEND (used in the comments below)
 // [CLASS]    copied from the SM3603 class examples (topic)
-// [ADAPTED]  based on the SM3603 class examples or my Fl0w3R project, changed as described in the comment
-// [ME]       written by me
-// [WEB]      web page I used to understand the concept (further reading, not copied)
+// [ADAPTED]  based on the SM3603 class examples or my earlier projects (Fl0w3R, Yuddi), changed as described in the comment
+// [ME]      made by me
+// [WEB]      web page I used to understand the concept (further reading, nothing copied)
 
 namespace S3cR3T_G4rD3N
 {
     public partial class MainWindow : Window
     {
-        // Kinect
+        // Kinect 
         // [CLASS] Topic 06 / T11 BodyFrameManager: sensor, body reader and the array for the bodies
         private KinectSensor sensor;
         private BodyFrameReader bodyFrameReader;
@@ -37,7 +36,7 @@ namespace S3cR3T_G4rD3N
         private int framesWithoutVisitor = 0;
         private const int NOBODY_FRAMES = 30;      // 1 s without a body before the garden regrows
 
-        // shadow
+        // shadow 
         // [CLASS] Topic 05 (as in my Fl0w3R project): body index reader; bodyIndexData: 255 = background, 0-5 = a person
         private BodyIndexFrameReader bodyIndexFrameReader;
         private byte[] bodyIndexData;
@@ -49,6 +48,7 @@ namespace S3cR3T_G4rD3N
         private const int BYTES_PER_PIXEL = 4;     // blue, green, red, alpha
         private const byte SHADOW_GRAY = 128;      // mid-gray; the Image in MainWindow.xaml adds 60 % opacity
 
+        // start screen 
         // [ME] the start screen: right hand up for 1 s = enter the garden; left hand up = the page about the work,
         // as long as the left hand stays up. The start screen comes back when the visitor has left.
         private const int HANDS_UP_FRAMES = 30;    // right hand up for 1 s = enter (so it does not happen by accident)
@@ -56,7 +56,6 @@ namespace S3cR3T_G4rD3N
         private const int LEAVE_FRAMES = 300;      // 10 s without a visitor = back to the start screen (the garden heals in the meantime)
         private int handsUpFrames = 0;
         private int leftUpFrames = 0;
-
 
         // the garden 
         // [ME] all plants of the garden (30: every drawing three times), placed in BuildGarden
@@ -74,12 +73,11 @@ namespace S3cR3T_G4rD3N
         // and the seedlings shrink. Swap the entries to give a rule to another drawing.
         private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Space, Rule.Patience, Rule.Space, Rule.Future };
 
-
         // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
         private bool[] ruleGood = new bool[4];
         private bool[] ruleBad = new bool[4];
 
-        // rule: Patience + standing still
+        // rule Patience + standing still 
         // [ME] how much the visitor's body moves: how far the middle of the body (the SpineMid joint)
         // moved since the last frame, smoothed. Arm gestures (Big, Grab) do not move it, only walking and stepping.
         // the numbers are first guesses: tune them with the Kinect (the value is shown on screen)
@@ -89,17 +87,19 @@ namespace S3cR3T_G4rD3N
         private ulong lastTrackingId = 0;          // to notice when another person becomes the visitor
         private double movement = 0;
 
-        // VGB gestures: rules Space + Grasp
+        // VGB gestures: rule Space, plucking, crouching 
         // [CLASS] Topic 09: gesture source (follows one body) and gesture reader
         private VisualGestureBuilderFrameSource vgbFrameSource;
         private VisualGestureBuilderFrameReader vgbFrameReader;
 
-        // [ME] confidence of my three gestures in the newest gesture frame (0 = no, 1 = sure), shown in the debug text
-        private float smallConfidence = 0;      // crouched, making yourself small
+        // [ME] confidence of my gestures in the newest gesture frame (0 = no, 1 = sure), shown in the debug text.
+        // Crouching and grabbing are in both databases: the first one (S3cR3T_Gestures) and the retrained one
+        // (S3cR3T_Crouch, more varied recordings). A gesture counts when one of its two versions recognizes it.
+        private float smallConfidence = 0;      // crouched, making yourself small (first database)
         private float bigConfidence = 0;        // arms spread wide, making yourself big
-        private float grabConfidence = 0;       // reaching forward and pulling the hand back
-        private float crouchConfidence = 0;     // crouching, from my second gesture database (more varied training data)
-        private float grab2Confidence = 0;      // grabbing, retrained in the second database (only shown, for comparing)
+        private float grabConfidence = 0;       // reaching forward and pulling the hand back (first database)
+        private float crouchConfidence = 0;     // crouching (second database)
+        private float grab2Confidence = 0;      // grabbing (second database)
         private const float GESTURE_ON = 0.6f;  // above this a gesture counts as done
 
         // [ME] a grab is a short movement: when it is recognized, the Grasp rule stays "bad" for this many frames,
@@ -108,10 +108,16 @@ namespace S3cR3T_G4rD3N
         private int grabHold = 0;
         private const double FLY_TIME = 1.6;       // [ME] seconds: a plucked plant flies out of the screen
 
-        private const int GRAB_GAP_FRAMES = 5;     // [ME] a grab counts as a new grab when the value was low for 5 frames before
+        // [ME] every new grab plucks one plant. A grab only counts when it is recognized for GRAB_CONFIRM_FRAMES frames
+        // in a row (a single jumpy frame does not pluck), and it is new when the value was low for GRAB_GAP_FRAMES frames
+        // before (a flickering value does not pluck twice during one grab)
+        private const int GRAB_CONFIRM_FRAMES = 2;
+        private const int GRAB_GAP_FRAMES = 5;
+        private int framesWithGrab = 0;
         private int framesWithoutGrab = GRAB_GAP_FRAMES;
+        private int lastGrabFrames = 0;            // shown in the debug text: how many frames the last grab was recognized
 
-        // watering can
+        //  watering can
         // [ME] a drawn watering can waits at the right edge. The visitor takes it by holding a hand over it;
         // it follows the hand and pours the words of "Your Ancestor" instead of water; the plants under the stream grow.
         // Hand down below the hip = the can goes back.
@@ -141,13 +147,13 @@ namespace S3cR3T_G4rD3N
         private const int SMALL_HOLD_FRAMES = 30;  // 1 s
         private int smallHold = 0;
 
-        //Speech API: words 
+        // Speech API: words 
         // [CLASS] Topic 11: speech engine and the converted Kinect audio stream
         private SpeechRecognitionEngine recognizer;
         private KinectAudioStream kinectAudioStream;
 
         // [ME] words from Nynke Laverman - "Your Ancestor" (2021), https://nynkelaverman.nl/song/your-ancestor
-        private readonly string[] ancestorWords = { "hello", "ancestor", "remember", "nature", "climate", "children", "future", "forgivness", "understanding", "exsistance" };
+        private readonly string[] ancestorWords = { "hello", "ancestor", "remember", "nature", "climate", "children", "future", "forgiveness", "understanding", "existence" };
         private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
         private string lastWordText = "-";            // shown in the debug text
 
@@ -156,7 +162,6 @@ namespace S3cR3T_G4rD3N
         private const double WORD_FALL = 4.0;         // seconds: the word sinks slowly into the soil
         private const double WORD_START_Y = 150;      // pixels from the top where a word appears
         private Random random = new Random();         // [ADAPTED] Random as in my Fl0w3R project (Topic 05)
-
 
         public MainWindow()
         {
@@ -168,7 +173,6 @@ namespace S3cR3T_G4rD3N
             LoadDrawings();
             BuildGarden();
 
-
             // [ADAPTED] Kinect setup from T11 (MainWindow.Window_Loaded and BodyFrameManager.BodyFrameReaderInit);
             // changed: no skeleton drawing, only the body data is used
             sensor = KinectSensor.GetDefault();
@@ -176,14 +180,14 @@ namespace S3cR3T_G4rD3N
             bodyFrameReader.FrameArrived += BodyFrameReader_FrameArrived;
             bodies = new Body[sensor.BodyFrameSource.BodyCount];
 
-            // [ADAPTED] Topic 09 : gesture source (0 = no body yet), all gestures from
+            // [ADAPTED] Topic 09: gesture source (0 = no body yet), all gestures from
             // the gesture database, and a reader for the gesture frames
             // changed: my gesture database with my gestures Small, Big and Grab
             vgbFrameSource = new VisualGestureBuilderFrameSource(sensor, 0);
             VisualGestureBuilderDatabase vgbDb = new VisualGestureBuilderDatabase(@".\Gestures\S3cR3T_Gestures.gbd");
             vgbFrameSource.AddGestures(vgbDb.AvailableGestures);
 
-            // [ME] a second gesture database with my retrained gestures "Crouch" and "Grab2" (more varied recordings:
+            // [ME] a second gesture database with my retrained gestures "Small_Crouch" and "Grab2" (more varied recordings:
             // other distances, clothes, sensor height, and more counter-examples); the first database stays unchanged
             VisualGestureBuilderDatabase crouchDb = new VisualGestureBuilderDatabase(@".\Gestures\S3cR3T_Crouch.gbd");
             vgbFrameSource.AddGestures(crouchDb.AvailableGestures);
@@ -209,7 +213,8 @@ namespace S3cR3T_G4rD3N
             gardenTimer.Start();
         }
 
-        // [ADAPTED] image loading from my Fl0w3R project; changed: 6 drawings x 5 stages, loaded once here and shared, so plants of the same kind do not each load their own copy
+        // [ADAPTED] image loading from my Fl0w3R project; changed: 6 drawings x 5 stages, loaded once here and shared,
+        // so plants of the same kind do not each load their own copy
         // [WEB] https://codemia.io/knowledge-hub/path/setting_wpf_image_source_in_code
         private void LoadDrawings()
         {
@@ -218,12 +223,11 @@ namespace S3cR3T_G4rD3N
                 drawings[d] = new BitmapImage[5];
                 for (int s = 0; s < 5; s++)
                     drawings[d][s] = new BitmapImage(new Uri($"pack://application:,,,/Assets/flower{d + 1}_{s + 1}.png"));
-
-                // [ME] the two watering can drawings: standing (waiting at the edge) and tilted (pouring)
-                canStanding = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can.png"));
-                canPouring = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can_pour.png" ));
-
             }
+
+            // [ME] the two watering can drawings: standing (waiting at the edge) and tilted (pouring)
+            canStanding = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can.png"));
+            canPouring = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can_pour.png"));
         }
 
         // [ME] the wild garden: 30 plants in four rows, back row first (it is drawn first, so it lies behind).
@@ -270,8 +274,6 @@ namespace S3cR3T_G4rD3N
             AddPlant(5, 0.92, 0.72, false, 1.0);
         }
 
-
-
         // [ME] creates the Image for one plant, puts it on the garden canvas and creates its Flower
         private void AddPlant(int drawing, double x, double size, bool mirrored, double opacity)
         {
@@ -292,11 +294,10 @@ namespace S3cR3T_G4rD3N
             flowers.Add(new Flower(ruleOfDrawing[drawing - 1], drawings[drawing - 1], image, speed));
         }
 
-
         // [ME] release the Kinect when the window closes
         private void Window_Closing(object sender, CancelEventArgs e)
         {
-            // stopping speech engine first, otherwise it keeps reading the Kinect audio stream
+            // stop the speech engine first, otherwise it keeps reading the Kinect audio stream
             if (kinectAudioStream != null) kinectAudioStream.SpeechActive = false;
             if (recognizer != null) recognizer.RecognizeAsyncStop();
 
@@ -308,20 +309,22 @@ namespace S3cR3T_G4rD3N
         }
 
         // [ADAPTED] Topic 11, in one method; changes are described below
+        // [WEB] https://learn.microsoft.com/en-us/previous-versions/office/developer/speech-technologies/hh362841(v=office.14)
+        //       (Microsoft.Speech: a grammar from a Choices object)
         private void InitSpeech()
         {
             // [CLASS] the speech recognizer made for the Kinect (US English)
-            RecognizerInfo kinectRecognizerInfo = FindKinectRecognizerInfo(); 
-            if (kinectRecognizerInfo == null) return;    
+            RecognizerInfo kinectRecognizerInfo = FindKinectRecognizerInfo();
+            if (kinectRecognizerInfo == null) return;    // no Kinect language pack: the garden works without words
             recognizer = new SpeechRecognitionEngine(kinectRecognizerInfo);
 
-            // [ADAPTED] changed: my words
+            // [ADAPTED] changed: my ten words from "Your Ancestor" (any one of them is recognized on its own)
             GrammarBuilder grammarBuilder = new GrammarBuilder();
             grammarBuilder.Culture = kinectRecognizerInfo.Culture;
             grammarBuilder.Append(new Choices(ancestorWords));
             recognizer.LoadGrammar(new Grammar(grammarBuilder));
 
-            //[CLASS] Kinect audio (32 bit) -> KinectAudioStream (16 bit)
+            // [CLASS] Kinect audio (32 bit) -> KinectAudioStream (16 bit)
             IReadOnlyList<AudioBeam> audioBeamList = sensor.AudioSource.AudioBeams;
             System.IO.Stream audioStream = audioBeamList[0].OpenInputStream();
             kinectAudioStream = new KinectAudioStream(audioStream);
@@ -332,7 +335,7 @@ namespace S3cR3T_G4rD3N
             // [CLASS] react to recognized words
             recognizer.SpeechRecognized += Recognizer_SpeechRecognized;
 
-            // 6. [CLASS] slide 43: recognize words repeatedly and asynchronously
+            // [CLASS] Topic 11: recognize words again and again, without blocking the program
             recognizer.RecognizeAsync(RecognizeMode.Multiple);
         }
 
@@ -355,7 +358,6 @@ namespace S3cR3T_G4rD3N
             }
             return null;
         }
-
 
         // [ADAPTED] Topic 11; changed: the confidence is checked, the word is shown, and every flower opens one stage
         private void Recognizer_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
@@ -393,9 +395,6 @@ namespace S3cR3T_G4rD3N
             text.BeginAnimation(UIElement.OpacityProperty, fade);
         }
 
-
-
-
         // [CLASS] Topic 05 (same as in my Fl0w3R project): get the newest body index frame
         // [ADAPTED] pixel loop from my Fl0w3R project; changed: person = gray, everything else = transparent,
         // one loop over all pixels instead of x/y loops (no x/y position is needed here)
@@ -418,10 +417,10 @@ namespace S3cR3T_G4rD3N
             }
 
             // [CLASS] Topic 03: show the pixel array on screen
+            // [WEB]  https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.writeablebitmap.writepixels
             shadowBitmap.WritePixels(new Int32Rect(0, 0, shadowBitmap.PixelWidth, shadowBitmap.PixelHeight),
                                      shadowPixels, shadowBitmap.PixelWidth * BYTES_PER_PIXEL, 0);
         }
-
 
         // [CLASS] T11 BodyFrameManager.BodyFrameReader_FrameArrived: get the newest body data
         private void BodyFrameReader_FrameArrived(object sender, BodyFrameArrivedEventArgs e)
@@ -450,8 +449,8 @@ namespace S3cR3T_G4rD3N
             UpdateMovement();
         }
 
-
         // [ADAPTED] Topic 09 (GetClosestBody); changed: uses the bodies array that is already filled
+        // [WEB] https://learn.microsoft.com/en-us/previous-versions/windows/kinect/dn799273(v=ieb.10) (Kinect body tracking)
         private Body GetClosestBody()
         {
             Body closestBody = null;
@@ -469,7 +468,8 @@ namespace S3cR3T_G4rD3N
         }
 
         // [ADAPTED] Topic 09: read the results of a gesture frame;
-        // changed: instead of showing the recognized gesture as text, the confidence of each of my three gestures is stored. CheckRules decides when a gesture counts.
+        // changed: instead of showing the recognized gesture as text, the confidence of each of my gestures is stored.
+        // CheckRules and GardenTimer_Tick decide when a gesture counts.
         private void VgbFrameReader_FrameArrived(object sender, VisualGestureBuilderFrameArrivedEventArgs e)
         {
             using (VisualGestureBuilderFrame vgbFrame = e.FrameReference.AcquireFrame())
@@ -486,7 +486,6 @@ namespace S3cR3T_G4rD3N
                     if (gesture.Name == "Grab") grabConfidence = result.Confidence;
                     if (gesture.Name == "Small_Crouch") crouchConfidence = result.Confidence;
                     if (gesture.Name == "Grab2") grab2Confidence = result.Confidence;
-
                 }
             }
         }
@@ -506,8 +505,8 @@ namespace S3cR3T_G4rD3N
             movement = 0.9 * movement + 0.1 * moved;
         }
 
-
         // [ME] distance between two points in metres (Pythagoras in 3D)
+        // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.math?view=net-11.0, https://en.wikipedia.org/wiki/Euclidean_distance
         private double Distance(CameraSpacePoint a, CameraSpacePoint b)
         {
             double dx = a.X - b.X;
@@ -531,7 +530,7 @@ namespace S3cR3T_G4rD3N
                 return;
             }
 
-            // [ME] the visitor has been gone for 3 s: back to the start screen
+            // [ME] the visitor has been gone for 10 s: back to the start screen
             if (framesWithoutVisitor >= LEAVE_FRAMES)
             {
                 startScreen.Visibility = Visibility.Visible;
@@ -539,25 +538,28 @@ namespace S3cR3T_G4rD3N
                 return;
             }
 
-
-            // (crouching counts when either of my two crouch gestures recognizes it: Small or the newer Crouch)
+            // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom.
+            // Crouching counts when either of my two crouch gestures recognizes it (Small or the newer Small_Crouch),
+            // and it counts for SMALL_HOLD_FRAMES frames, so a short drop-out does not interrupt it
             if (visitor != null && Math.Max(smallConfidence, crouchConfidence) > GESTURE_ON) smallHold = SMALL_HOLD_FRAMES;
             else if (smallHold > 0) smallHold--;
             bool visitorIsSmall = smallHold > 0;
-
 
             if (framesWithoutVisitor >= NOBODY_FRAMES || visitorIsSmall)
             {
                 // nobody there for 1 s, or the visitor makes themselves small: the garden heals
                 foreach (Flower f in flowers) f.Regrow();
             }
-
             else if (visitor != null && !canHeld)
             {
+                // [ME] while the visitor holds the watering can, nothing hurts the garden:
+                // the rules (and plucking) are paused, so the visitor can walk around and water
                 CheckRules();
                 foreach (Flower f in flowers)
                     f.Update(ruleGood[(int)f.Rule], ruleBad[(int)f.Rule]);
             }
+            // else: the visitor was lost for less than 1 s -> the flowers wait
+
             UpdateCan();
             UpdateDebugText();
         }
@@ -608,7 +610,7 @@ namespace S3cR3T_G4rD3N
             }
         }
 
-        // [AI] switches between the welcome page and the page about the work (artist statement + how it works)
+        // [ME] switches between the welcome page and the page about the work (artist statement + how it works)
         private void ShowStatement(bool show)
         {
             welcomePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
@@ -625,8 +627,7 @@ namespace S3cR3T_G4rD3N
             return visitor.Joints[hand].Position.Y > visitor.Joints[shoulder].Position.Y;
         }
 
-
-        // [ADAPTED] Topic 06 slides 25-28 (CoordinateMapper, MapCameraPointToColorSpace);
+        // [ADAPTED] Topic 06 (CoordinateMapper, MapCameraPointToColorSpace);
         // changed: mapped into depth space (512 x 424) instead of colour space, because the shadow is the body index
         // picture in depth space, stretched over the whole window. So the hand lands exactly on the visitor's shadow.
         private Point HandOnScreen(JointType hand)
@@ -635,7 +636,7 @@ namespace S3cR3T_G4rD3N
             return new Point(p.X / shadowBitmap.PixelWidth * ActualWidth, p.Y / shadowBitmap.PixelHeight * ActualHeight);
         }
 
-        // [AI] a grab pulls out the plant closest to the grabbing hand: it flies away spinning
+        // [ME] a grab pulls out the plant closest to the grabbing hand: it flies away spinning
         // and the plant starts again as a bud
         private void PluckFlower()
         {
@@ -644,10 +645,14 @@ namespace S3cR3T_G4rD3N
                              ? JointType.HandLeft : JointType.HandRight;
             Point handPoint = HandOnScreen(hand);
 
+            // [ME] a grab ends with the hand back at the chest. A hand above the shoulder means the arm was raised
+            // (VGB sometimes takes a fast arm raise for a grab), for example on the way to the watering can
+            if (IsHandUp(hand)) return;
+
+
             // a grab at the watering can (or while holding it) is about the can, it does not pluck a plant
             if (canHeld || Near(handPoint, new Point(CAN_REST_X * ActualWidth, CAN_REST_Y * ActualHeight))) return;
             double handX = handPoint.X;
-
 
             // the plant whose middle is closest to the hand, left/right only (all plants stand on the bottom edge).
             // Only the bigger plants in the middle and front rows: the tiny ones in the back would hardly be seen flying.
@@ -671,6 +676,8 @@ namespace S3cR3T_G4rD3N
 
         // [ME] a copy of the plucked plant flies up and out of the screen, spinning, and fades out
         // (WPF animations started in code, like the falling words)
+        // [WEB] https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/transforms-overview (rotate and move with a TransformGroup)
+        // [WEB] https://learn.microsoft.com/dotnet/desktop/wpf/graphics-multimedia/easing-functions (QuadraticEase: speeds up)
         private void FlyAway(Image plant)
         {
             Image copy = new Image();
@@ -781,35 +788,41 @@ namespace S3cR3T_G4rD3N
             return Math.Abs(a.X - b.X) < TAKE_RADIUS && Math.Abs(a.Y - b.Y) < TAKE_RADIUS;
         }
 
-
         // [ME] checks the rules once per frame.
         // bad: every kind of plant has its own rule (see Rule in Flower.cs)
         // good: the same for every plant: the visitor stands still and does nothing that is bad for this plant.
         //       Standing still only brings the plants back to stage 3 (Flower.cs); full bloom needs
-        //       crouching, leaving or the words.
-        // [ME] checks the rules once per frame.
-        // bad: every kind of plant has its own rule (see Rule in Flower.cs)
-        // good: the same for every plant: the visitor stands still and does nothing that is bad for this plant.
-        //       Standing still only brings the plants back to stage 3 (Flower.cs); full bloom needs
-        //       crouching, leaving or the words.
+        //       crouching, leaving, the words or the watering can.
         private void CheckRules()
         {
             ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;          // arms spread wide (my VGB gesture Big)
             ruleBad[(int)Rule.Patience] = movement > RESTLESS;              // walking around
 
-            // [ME] every new grab pulls out one plant. "New" = the grab value was below GESTURE_ON for at least
-            // GRAB_GAP_FRAMES frames before, so a flickering value does not pluck twice during one grab
-            if (grabConfidence > GESTURE_ON)
+            // [ME] grabbing: one of my two grab gestures (Grab or the retrained Grab2) recognizes it.
+            // The plant is pulled out when the grab ENDS (the hand is back at the chest), and only if it was a real grab:
+            // recognized for at least GRAB_CONFIRM_FRAMES frames, and new (low for GRAB_GAP_FRAMES frames before).
+            // PluckFlower also checks that the hand ended below the shoulder (a fast arm raise is not a grab).
+            bool grabbing = Math.Max(grabConfidence, grab2Confidence) > GESTURE_ON;
+            if (grabbing)
             {
-                if (framesWithoutGrab >= GRAB_GAP_FRAMES) PluckFlower();
-                framesWithoutGrab = 0;
+                framesWithGrab++;
             }
-            else framesWithoutGrab++;
+            else
+            {
+                if (framesWithGrab > 0)                // a grab has just ended
+                {
+                    if (framesWithGrab >= GRAB_CONFIRM_FRAMES && framesWithoutGrab >= GRAB_GAP_FRAMES) PluckFlower();
+                    lastGrabFrames = framesWithGrab;
+                    framesWithoutGrab = 0;             // start counting the gap to the next grab
+                }
+                framesWithGrab = 0;
+                framesWithoutGrab++;
+            }
 
-            if (grabConfidence > GESTURE_ON) grabHold = GRAB_HOLD_FRAMES;
+
+            // after a grab the Grasp rule stays bad for GRAB_HOLD_FRAMES frames (for the seedlings)
+            if (grabbing) grabHold = GRAB_HOLD_FRAMES;
             else if (grabHold > 0) grabHold--;
-
-
             ruleBad[(int)Rule.Grasp] = grabHold > 0;
 
             // the seedlings shrink with any bad behaviour (computed last, after the other three)
@@ -819,13 +832,11 @@ namespace S3cR3T_G4rD3N
             for (int r = 0; r < ruleGood.Length; r++)
                 ruleGood[r] = still && !ruleBad[r];
 
-            // the seedlings never grow from behaviour, only from the words, crouching or leaving
+            // the seedlings never grow from behaviour, only from the words, crouching, leaving or the watering can
             ruleGood[(int)Rule.Future] = false;
-
         }
 
-
-        // [ME] Shows the measured values and the state of every flower in the top left corner
+        // [ME] shows the measured values and the result of every rule in the top left corner (key D)
         private void UpdateDebugText()
         {
             StringBuilder sb = new StringBuilder();
@@ -834,15 +845,13 @@ namespace S3cR3T_G4rD3N
             sb.AppendLine(recognizer == null ? "speech: NO Kinect speech recognizer (language pack missing?)"
                                              : $"speech: last word {lastWordText}");
 
-
             if (visitor != null)
             {
                 sb.AppendLine($"gestures: small {smallConfidence:0.00}   crouch {crouchConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}   grab2 {grab2Confidence:0.00}");
-                sb.AppendLine($"hands above head: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
+                sb.AppendLine($"last grab: {lastGrabFrames} frames (plucks from {GRAB_CONFIRM_FRAMES})   crouching: {smallHold > 0}");
+                sb.AppendLine($"hands up: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
                 Point right = HandOnScreen(JointType.HandRight);
                 sb.AppendLine($"right hand on screen: x {right.X / ActualWidth:0.00}  y {right.Y / ActualHeight:0.00}   watering can: {(canHeld ? "held" : "waiting")}");
-
-
             }
             else
             {
@@ -852,7 +861,6 @@ namespace S3cR3T_G4rD3N
 
             for (int r = 0; r < ruleGood.Length; r++)
                 sb.AppendLine($"{(Rule)r,-9} {(ruleBad[r] ? "bad" : ruleGood[r] ? "good" : "neutral")}");
-
 
             debugText.Text = sb.ToString();
         }
