@@ -49,11 +49,14 @@ namespace S3cR3T_G4rD3N
         private const int BYTES_PER_PIXEL = 4;     // blue, green, red, alpha
         private const byte SHADOW_GRAY = 128;      // mid-gray; the Image in MainWindow.xaml adds 60 % opacity
 
-        // start screen
-        // [ME] the start screen waits until the visitor raises both hands, and comes back when the visitor has left
-        private const int HANDS_UP_FRAMES = 30;    // both hands up for about 1 s = enter (so it does not happen by accident)
-        private const int LEAVE_FRAMES = 300;       // 10 s without a visitor = back to the start screen for the next visitor
+        // [ME] the start screen: right hand up for 1 s = enter the garden; left hand up = the page about the work,
+        // as long as the left hand stays up. The start screen comes back when the visitor has left.
+        private const int HANDS_UP_FRAMES = 30;    // right hand up for 1 s = enter (so it does not happen by accident)
+        private const int STATEMENT_FRAMES = 6;    // left hand up / down for 0.2 s = open / close the page (no flickering)
+        private const int LEAVE_FRAMES = 300;      // 10 s without a visitor = back to the start screen (the garden heals in the meantime)
         private int handsUpFrames = 0;
+        private int leftUpFrames = 0;
+
 
         // the garden 
         // [ME] all plants of the garden (30: every drawing three times), placed in BuildGarden
@@ -132,8 +135,6 @@ namespace S3cR3T_G4rD3N
         private int takeFrames = 0;
         private int releaseFrames = 0;
         private int pourFrames = 0;
-
-
 
         // [ME] crouching: VGB "Small" can drop out for a moment (while going down, or when standing closer),
         // so a recognized "Small" keeps the garden healing for this many frames
@@ -560,45 +561,70 @@ namespace S3cR3T_G4rD3N
             UpdateCan();
             UpdateDebugText();
         }
-        // [ADAPTED] start mechanism from my Yuddi project (Assignment 2, CheckRestart and ChooseDuration):
-        // the status line tells the visitor what to do; both hands above the head for 2 s = enter the garden.
+
+        // [ADAPTED] start mechanism from my Yuddi project (Assignment 2, ChooseDuration: left or right hand);
+        // changed: right hand = enter the garden (held for 1 s, with a countdown); left hand = the page about the work
+        // (artist statement and how it works), shown as long as the left hand stays up
         private void UpdateStartScreen()
         {
             if (visitor == null)
             {
                 startStatus.Text = "Step in front of the garden, about 3 m away";
                 handsUpFrames = 0;
+                leftUpFrames = 0;
+                ShowStatement(false);
                 return;
             }
 
             bool leftUp = IsHandUp(JointType.HandLeft);
             bool rightUp = IsHandUp(JointType.HandRight);
 
-            if (leftUp && rightUp)
+            // left hand: the counter goes up while the hand is up and down while it is down (0 ... STATEMENT_FRAMES),
+            // so the page opens and closes after 0.2 s and does not flicker when the hand is near the shoulder
+            if (leftUp && !rightUp) leftUpFrames = Math.Min(leftUpFrames + 1, STATEMENT_FRAMES);
+            else leftUpFrames = Math.Max(leftUpFrames - 1, 0);
+            if (leftUpFrames == STATEMENT_FRAMES) ShowStatement(true);
+            if (leftUpFrames == 0) ShowStatement(false);
+
+            // right hand alone for HANDS_UP_FRAMES frames = enter the garden
+            if (rightUp && !leftUp)
             {
                 handsUpFrames++;
                 int secondsLeft = (HANDS_UP_FRAMES - handsUpFrames) / 30 + 1;   // 30 frames = 1 s
-                startStatus.Text = "Keep them up ... " + secondsLeft;
+                startStatus.Text = "Keep it up ... " + secondsLeft;
             }
             else
             {
                 handsUpFrames = 0;
-                startStatus.Text = (leftUp || rightUp) ? "Now the other hand too" : "Found you! Raise both hands above your head";
+                startStatus.Text = (leftUp && rightUp) ? "Only one hand, please" : "Found you! Raise one hand.";
             }
 
             if (handsUpFrames >= HANDS_UP_FRAMES)
             {
+                ShowStatement(false);
                 startScreen.Visibility = Visibility.Collapsed;   // the garden appears
                 handsUpFrames = 0;
+                leftUpFrames = 0;
             }
         }
 
-        // [ADAPTED] IsHandUp from my Yuddi project; changed: camera space instead of screen space
-        // ([CLASS] Topic 06: in camera space Y points up, so a higher hand has a bigger Y than the head)
+        // [AI] switches between the welcome page and the page about the work (artist statement + how it works)
+        private void ShowStatement(bool show)
+        {
+            welcomePanel.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            startFlowers.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            statementPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // [ADAPTED] IsHandUp from my Yuddi project; changed: camera space instead of screen space, and "up" means
+        // above the shoulder instead of above the head: easier to hold while reading, and the hand stays inside
+        // the Kinect picture ([CLASS] Topic 06: in camera space Y points up, so higher = bigger Y)
         private bool IsHandUp(JointType hand)
         {
-            return visitor.Joints[hand].Position.Y > visitor.Joints[JointType.Head].Position.Y;
+            JointType shoulder = (hand == JointType.HandLeft) ? JointType.ShoulderLeft : JointType.ShoulderRight;
+            return visitor.Joints[hand].Position.Y > visitor.Joints[shoulder].Position.Y;
         }
+
 
         // [ADAPTED] Topic 06 slides 25-28 (CoordinateMapper, MapCameraPointToColorSpace);
         // changed: mapped into depth space (512 x 424) instead of colour space, because the shadow is the body index
