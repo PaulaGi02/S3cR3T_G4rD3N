@@ -106,8 +106,22 @@
                                 Margin="0,50,0,0">
                             <TextBlock x:Name="startStatus" Text="Step in front of the garden" FontSize="34"/>
                         </Border>
-                        <TextBlock Text="words: Nynke Laverman - Your Ancestor (2021)" FontSize="20" Foreground="#555555"
-                                   HorizontalAlignment="Center" Margin="0,40,0,0"/>
+                        <!-- [AI] QR code to the song on Spotify (generated with code, see the documentation). It is on this
+                             first page because this page stays visible: visitors can walk up to the screen and scan it -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,40,0,0">
+                            <Image Source="/Assets/qr_your_ancestor.png" Width="140" Height="140"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <StackPanel VerticalAlignment="Center" Margin="24,0,0,0">
+                                <TextBlock Text="Listen to the words in their song" FontSize="24"/>
+                                <TextBlock Text="Nynke Laverman - Your Ancestor (2021)" FontSize="20" Foreground="#888888"
+                                           Margin="0,10,0,0"/>
+                                <TextBlock Text="scan with your phone to open it on Spotify" FontSize="20" Foreground="#888888"
+                                           Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+
+
+
                     </StackPanel>
 
                     <!--  page 2: about the work (shown while the left hand stays up) -->
@@ -128,50 +142,64 @@
                                        Text="The seedlings stand for the generations after us. Walking and waiting do nothing for them: they only grow when you make yourself small, leave, water them or speak the ancestor's words."/>
                         </StackPanel>
 
-                        <!-- right column: how it works, numbered (number on the left, text wraps next to it) -->
-                        <StackPanel Width="660" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1010,200,0,0">
+                        <!-- right column: how it works, with a small line icon for every step.
+                             the icons were drawn with code in the style of my drawings (white lines, transparent background).
+                             HighQuality: the 200 px icons stay smooth when they are shown at 60 px -->
+                        <StackPanel Width="660" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1010,170,0,0"
+                                    RenderOptions.BitmapScalingMode="HighQuality">
                             <TextBlock Text="HOW IT WORKS" FontSize="22" Foreground="#888888" Margin="0,0,0,20"/>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="1" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_enter.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
-                                           Text="Stand about 3 m from the screen. Your gray shadow shows that the garden sees you."/>
+                                           Text="Stand about 3 m from the screen. Lower your left hand, then raise your right hand to enter."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="2" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_close.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
-                                           Text="Raise your right hand to enter the garden."/>
+                                           Text="Walking around or spreading your arms makes the garden close."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="3" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_grab.png" Width="60" Height="60" DockPanel.Dock="Left" 
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
-                                           Text="Walking around, spreading your arms or grabbing makes the garden close. A grab pulls out the plant under your hand."/>
+                                           Text="Pull out a plant: reach for it, then pull your hand back to your chest, quick and confident."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="4" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_still.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
                                            Text="Stand still: the plants slowly recover."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="5" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_crouch.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
                                            Text="Crouch down: the whole garden blooms again."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="6" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_can.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
-                                           Text="Watering can (top right): hold your hand at it to take it, move it over the plants, lower your arm to put it back."/>
+                                           Text="Watering can (top right): hold your hand at it for a moment, move it over the plants, lower your arm to put it back."/>
                             </DockPanel>
-                            <DockPanel Margin="0,0,0,12">
-                                <TextBlock Text="7" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                            <DockPanel Margin="0,0,0,10">
+                                <Image Source="/Assets/icon_speak.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
-                                           Text="Say words from &quot;Your Ancestor&quot; clearly, for example &quot;hello&quot; or &quot;ancestor&quot;: every plant opens one stage."/>
+                                           Text="Say words from &quot;Your Ancestor&quot; clearly, like hello, ancestor, remember, nature, climate, children, future, forgiveness, understanding, existence: every plant opens one stage."/>
                             </DockPanel>
                             <DockPanel>
-                                <TextBlock Text="8" FontSize="23" Width="40" DockPanel.Dock="Left"/>
+                                <Image Source="/Assets/icon_leave.png" Width="60" Height="60" DockPanel.Dock="Left"
+                                       VerticalAlignment="Top" Margin="0,0,20,0"/>
                                 <TextBlock FontSize="23" LineHeight="33" TextWrapping="Wrap"
                                            Text="Leave, and the garden heals for the next visitor."/>
                             </DockPanel>
                         </StackPanel>
+
+
+
 
                         <TextBlock Text="Lower your left hand to close this page." FontSize="28" HorizontalAlignment="Center"
                                    VerticalAlignment="Top" Margin="0,960,0,0"/>
