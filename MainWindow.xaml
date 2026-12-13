@@ -29,6 +29,11 @@
         <!-- [ME] recognized words fall into the garden here -->
         <Canvas x:Name="wordCanvas" IsHitTestVisible="False"/>
 
+        <!-- [ME] the watering can (UpdateCan in MainWindow.xaml.cs): waits at the right edge, follows the hand when taken -->
+        <Canvas x:Name="canCanvas" IsHitTestVisible="False">
+            <Image x:Name="canImage"/>
+        </Canvas>
+
         <!-- start screen: explains the installation and waits until a visitor raises both hands
              (UpdateStartScreen in MainWindow.xaml.cs). It lies over the garden but under the shadow,
              so a visitor already sees their own shadow here ("the garden sees me").

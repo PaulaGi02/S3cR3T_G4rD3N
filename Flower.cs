@@ -33,6 +33,8 @@ namespace S3cR3T_G4rD3N
         private const int SHRINK_FRAMES = 27;      // while bad: one stage smaller every 0.9 s (after the first step at once)
         private const int GROW_FRAMES = 36;        // while good: one stage bigger every 1.2 s 
         private const int REGROW_FRAMES = 20;      // while nobody is there: one stage bigger every 0.7 s
+        private const int WATER_FRAMES = 12;       // under the stream of the watering can: one stage bigger every 0.4 s
+
 
         public Rule Rule { get; private set; }
         public int Stage { get; private set; }     // 1 (bud) to 5 (full bloom)
@@ -48,6 +50,8 @@ namespace S3cR3T_G4rD3N
         private int goodFrames = 0;                // how many frames in a row the behaviour was good
         private int badFrames = 0;                 // how many frames in a row the behaviour was bad
         private int regrowFrames = 0;              // how many frames nobody has been there
+        private int waterFrames = 0;               // how many frames the plant has been watered
+
 
         public Flower(Rule rule, BitmapImage[] stageImages, Image image, double speed)
         {
@@ -89,6 +93,27 @@ namespace S3cR3T_G4rD3N
             regrowFrames++;
             if (regrowFrames % regrowEvery == 0)
                 SetStage(Stage + 1);
+        }
+
+        // [ME] called about 30 times per second while the plant is under the stream of the watering can:
+        // it grows stage by stage, up to full bloom
+        public void Water()
+        {
+            waterFrames++;
+            if (waterFrames % WATER_FRAMES == 0)
+                SetStage(Stage + 1);
+        }
+
+
+        // [ME] the Image of this plant on the garden canvas (needed to let a plucked plant fly away)
+        public Image PlantImage { get { return image; } }
+
+        // [ME] the plant was pulled out by a grab: it starts again as a bud
+        public void Pluck()
+        {
+            goodFrames = 0;
+            badFrames = 0;
+            SetStage(1);
         }
 
         // called once when a word from "Your Ancestor" was spoken calmly: one stage bigger, up to full bloom

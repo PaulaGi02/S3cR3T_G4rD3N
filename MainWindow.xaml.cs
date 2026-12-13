@@ -99,6 +99,34 @@ namespace S3cR3T_G4rD3N
         // so even a quick grab lasts long enough for the plants to react (they need 5 frames in a row, see Flower.cs)
         private const int GRAB_HOLD_FRAMES = 15;   // 0.5 s
         private int grabHold = 0;
+        private const double FLY_TIME = 1.6;       // [ME] seconds: a plucked plant flies out of the screen
+
+        // watering can
+        // [ME] a drawn watering can waits at the right edge. The visitor takes it by holding a hand over it;
+        // it follows the hand and pours the words of "Your Ancestor" instead of water; the plants under the stream grow.
+        // Hand down below the hip = the can goes back.
+        private const double CAN_HEIGHT = 230;           // pixels, height of the standing can
+        private const double CAN_REST_X = 0.86;          // where the can waits: its middle as part of the screen width ...
+        private const double CAN_REST_Y = 0.42;          // ... and of the screen height (tune: see "right hand" in the debug text)
+        private const double TAKE_RADIUS = 160;          // pixels: how close the hand has to come to the can
+        private const int TAKE_FRAMES = 20;              // hand at the can for about 0.7 s = take it
+        private const int RELEASE_FRAMES = 15;           // hand below the hip for 0.5 s = put it back
+        private const double SPOUT_X = 498;              // the end of the spout in watering_can_pour.png (pixels of the drawing)
+        private const double SPOUT_Y = 465;
+        private const double STREAM_WIDTH = 70;          // pixels left and right of the spout that get water
+        private const int POUR_FRAMES = 6;               // a new word drops out of the spout every 0.2 s
+        private const double POUR_WORD_SIZE = 22;        // font size of the words from the can
+        private const double POUR_WORD_FALL = 1.6;       // seconds: they fall faster than spoken words
+        private BitmapImage canStanding;                 // the two drawings, loaded in LoadDrawings
+        private BitmapImage canPouring;
+        private bool canHeld = false;
+        private JointType canHand;                       // the hand that holds the can
+        private Point canPosition;                       // the middle of the can on the screen (smoothed)
+        private int takeFrames = 0;
+        private int releaseFrames = 0;
+        private int pourFrames = 0;
+
+
 
         // [ME] crouching: VGB "Small" can drop out for a moment (while going down, or when standing closer),
         // so a recognized "Small" keeps the garden healing for this many frames
@@ -177,6 +205,11 @@ namespace S3cR3T_G4rD3N
                 drawings[d] = new BitmapImage[5];
                 for (int s = 0; s < 5; s++)
                     drawings[d][s] = new BitmapImage(new Uri($"pack://application:,,,/Assets/flower{d + 1}_{s + 1}.png"));
+
+                // [ME] the two watering can drawings: standing (waiting at the edge) and tilted (pouring)
+                canStanding = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can.png"));
+                canPouring = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can_pour.png"));
+
             }
         }
 
@@ -319,36 +352,34 @@ namespace S3cR3T_G4rD3N
             if (e.Result.Confidence < WORD_CONFIDENCE) return;   // probably not one of the words: nothing is shown
             if (startScreen.Visibility == Visibility.Visible) return;   // [ME] words only count inside the garden
 
-            ShowFallingWord(e.Result.Text);
+            ShowFallingWord(e.Result.Text, random.Next(100, (int)wordCanvas.ActualWidth - 400), WORD_START_Y, WORD_SIZE, WORD_FALL);
             foreach (Flower f in flowers) f.WordHeard();
         }
 
-        // [ME] shows a recognized word as white text that sinks slowly into the garden and fades
+        // [ME] shows a word as white text that sinks into the garden and fades:
+        // spoken words fall from the top, the words from the watering can fall from its spout
         // [WEB] https://learn.microsoft.com/en-us/dotnet/framework/wpf/graphics-multimedia/property-animation-techniques-overview
-        private void ShowFallingWord(string word)
+        private void ShowFallingWord(string word, double x, double y, double size, double seconds)
         {
             TextBlock text = new TextBlock();
             text.Text = word;
             text.Foreground = Brushes.White;
             text.FontFamily = new FontFamily("Consolas");
-            text.FontSize = WORD_SIZE;
-
-
-            // start at a random place near the top of the screen
-            double startX = random.Next(100, (int)wordCanvas.ActualWidth - 400);
-            Canvas.SetLeft(text, startX);
-            Canvas.SetTop(text, WORD_START_Y);
+            text.FontSize = size;
+            Canvas.SetLeft(text, x);
+            Canvas.SetTop(text, y);
             wordCanvas.Children.Add(text);
 
             // fall down to the soil (just above the bottom of the screen) and fade out at the same time
-            TimeSpan duration = TimeSpan.FromSeconds(WORD_FALL);
-            DoubleAnimation fall = new DoubleAnimation(WORD_START_Y, wordCanvas.ActualHeight - 80, duration);
+            TimeSpan duration = TimeSpan.FromSeconds(seconds);
+            DoubleAnimation fall = new DoubleAnimation(y, wordCanvas.ActualHeight - 80, duration);
             DoubleAnimation fade = new DoubleAnimation(1, 0, duration);
             fade.Completed += (s, args) => wordCanvas.Children.Remove(text);   // remove the word when it is invisible
 
             text.BeginAnimation(Canvas.TopProperty, fall);
             text.BeginAnimation(UIElement.OpacityProperty, fade);
         }
+
 
 
 
@@ -486,6 +517,7 @@ namespace S3cR3T_G4rD3N
             if (framesWithoutVisitor >= LEAVE_FRAMES)
             {
                 startScreen.Visibility = Visibility.Visible;
+                canHeld = false;                         // the watering can goes back for the next visitor
                 return;
             }
 
@@ -509,7 +541,7 @@ namespace S3cR3T_G4rD3N
                 foreach (Flower f in flowers)
                     f.Update(ruleGood[(int)f.Rule], ruleBad[(int)f.Rule]);
             }
-
+            UpdateCan();
             UpdateDebugText();
         }
         // [ADAPTED] start mechanism from my Yuddi project (Assignment 2, CheckRestart and ChooseDuration):
@@ -552,6 +584,161 @@ namespace S3cR3T_G4rD3N
             return visitor.Joints[hand].Position.Y > visitor.Joints[JointType.Head].Position.Y;
         }
 
+        // [ADAPTED] Topic 06 slides 25-28 (CoordinateMapper, MapCameraPointToColorSpace);
+        // changed: mapped into depth space (512 x 424) instead of colour space, because the shadow is the body index
+        // picture in depth space, stretched over the whole window. So the hand lands exactly on the visitor's shadow.
+        private Point HandOnScreen(JointType hand)
+        {
+            DepthSpacePoint p = sensor.CoordinateMapper.MapCameraPointToDepthSpace(visitor.Joints[hand].Position);
+            return new Point(p.X / shadowBitmap.PixelWidth * ActualWidth, p.Y / shadowBitmap.PixelHeight * ActualHeight);
+        }
+
+        // [AI] a grab pulls out the plant closest to the grabbing hand: it flies away spinning
+        // and the plant starts again as a bud
+        private void PluckFlower()
+        {
+            // the grabbing hand = the higher hand (the other one usually hangs down)
+            JointType hand = visitor.Joints[JointType.HandLeft].Position.Y > visitor.Joints[JointType.HandRight].Position.Y
+                             ? JointType.HandLeft : JointType.HandRight;
+            Point handPoint = HandOnScreen(hand);
+
+            // a grab at the watering can (or while holding it) is about the can, it does not pluck a plant
+            if (canHeld || Near(handPoint, new Point(CAN_REST_X * ActualWidth, CAN_REST_Y * ActualHeight))) return;
+            double handX = handPoint.X;
+
+
+            // the plant whose middle is closest to the hand, left/right only (all plants stand on the bottom edge).
+            // Only the bigger plants in the middle and front rows: the tiny ones in the back would hardly be seen flying.
+            Flower nearest = null;
+            double nearestDistance = double.MaxValue;
+            foreach (Flower f in flowers)
+            {
+                if (f.Stage == 1 || f.PlantImage.Opacity < 0.7) continue;   // a bud has nothing left to pull out
+                double middle = Canvas.GetLeft(f.PlantImage) + f.PlantImage.Width / 2;
+                if (Math.Abs(middle - handX) < nearestDistance)
+                {
+                    nearestDistance = Math.Abs(middle - handX);
+                    nearest = f;
+                }
+            }
+            if (nearest == null) return;
+
+            FlyAway(nearest.PlantImage);
+            nearest.Pluck();
+        }
+
+        // [ME] a copy of the plucked plant flies up and out of the screen, spinning, and fades out
+        // (WPF animations started in code, like the falling words)
+        private void FlyAway(Image plant)
+        {
+            Image copy = new Image();
+            copy.Source = plant.Source;
+            copy.Width = plant.Width;
+            copy.Height = plant.Height;
+            copy.Opacity = plant.Opacity;
+            Canvas.SetLeft(copy, Canvas.GetLeft(plant));
+            Canvas.SetTop(copy, wordCanvas.ActualHeight - plant.Height);   // the plant stands on the bottom edge
+            wordCanvas.Children.Add(copy);
+
+            // turn around its middle and move up and to one side; a mirrored plant stays mirrored
+            RotateTransform spin = new RotateTransform(0);
+            TranslateTransform move = new TranslateTransform(0, 0);
+            TransformGroup transforms = new TransformGroup();
+            if (plant.RenderTransform is ScaleTransform) transforms.Children.Add(new ScaleTransform(-1, 1));
+            transforms.Children.Add(spin);
+            transforms.Children.Add(move);
+            copy.RenderTransformOrigin = new Point(0.5, 0.5);
+            copy.RenderTransform = transforms;
+
+            double side = random.Next(2) == 0 ? -1 : 1;                   // flies out to the left or to the right
+            TimeSpan duration = TimeSpan.FromSeconds(FLY_TIME);
+            DoubleAnimation up = new DoubleAnimation(0, -ActualHeight * 1.2, duration);
+            up.EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn };   // starts with a jerk, then speeds up
+            DoubleAnimation fade = new DoubleAnimation(copy.Opacity, 0, duration);
+            fade.Completed += (s, args) => wordCanvas.Children.Remove(copy);   // remove it when it is invisible
+
+            spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, side * 540, duration));
+            move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, side * ActualWidth * 0.5, duration));
+            move.BeginAnimation(TranslateTransform.YProperty, up);
+            copy.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        // [ME] the watering can: waits at the edge, is taken by holding a hand over it, follows that hand and pours
+        private void UpdateCan()
+        {
+            Point rest = new Point(CAN_REST_X * ActualWidth, CAN_REST_Y * ActualHeight);
+
+            if (!canHeld)
+            {
+                PlaceCan(canStanding, rest);
+                if (visitor == null) { takeFrames = 0; return; }
+
+                // a hand over the can for TAKE_FRAMES frames = take it
+                bool leftNear = Near(HandOnScreen(JointType.HandLeft), rest);
+                bool rightNear = Near(HandOnScreen(JointType.HandRight), rest);
+                takeFrames = (leftNear || rightNear) ? takeFrames + 1 : 0;
+                if (takeFrames >= TAKE_FRAMES)
+                {
+                    canHeld = true;
+                    canHand = rightNear ? JointType.HandRight : JointType.HandLeft;
+                    canPosition = rest;
+                    takeFrames = 0;
+                }
+                return;
+            }
+
+            if (visitor == null) { canHeld = false; return; }     // the visitor is gone: the can goes back
+
+            // the can follows the hand, smoothed (70 % old + 30 % new position) so it does not shake
+            Point hand = HandOnScreen(canHand);
+            canPosition = new Point(0.7 * canPosition.X + 0.3 * hand.X, 0.7 * canPosition.Y + 0.3 * hand.Y);
+            PlaceCan(canPouring, canPosition);
+
+            // where the spout is on the screen
+            double scale = canImage.Width / canPouring.PixelWidth;
+            double spoutX = Canvas.GetLeft(canImage) + SPOUT_X * scale;
+            double spoutY = Canvas.GetTop(canImage) + SPOUT_Y * scale;
+
+            // the words of "Your Ancestor" trickle out of the spout instead of water
+            pourFrames++;
+            if (pourFrames % POUR_FRAMES == 0)
+                ShowFallingWord(ancestorWords[random.Next(ancestorWords.Length)], spoutX + random.Next(-15, 16), spoutY,
+                                POUR_WORD_SIZE, POUR_WORD_FALL);
+
+            // the plants under the stream grow
+            foreach (Flower f in flowers)
+            {
+                double middle = Canvas.GetLeft(f.PlantImage) + f.PlantImage.Width / 2;
+                if (Math.Abs(middle - spoutX) < STREAM_WIDTH) f.Water();
+            }
+
+            // the hand below the hip for a moment = put the can back
+            bool lowered = visitor.Joints[canHand].Position.Y < visitor.Joints[JointType.SpineBase].Position.Y;
+            releaseFrames = lowered ? releaseFrames + 1 : 0;
+            if (releaseFrames >= RELEASE_FRAMES)
+            {
+                canHeld = false;
+                releaseFrames = 0;
+            }
+        }
+
+        // [ME] shows one of the two watering can drawings with its middle at the given point (both at the same scale)
+        private void PlaceCan(BitmapImage drawing, Point middle)
+        {
+            double scale = CAN_HEIGHT / canStanding.PixelHeight;
+            canImage.Source = drawing;
+            canImage.Width = drawing.PixelWidth * scale;
+            canImage.Height = drawing.PixelHeight * scale;
+            Canvas.SetLeft(canImage, middle.X - canImage.Width / 2);
+            Canvas.SetTop(canImage, middle.Y - canImage.Height / 2);
+        }
+
+        // [ME] are two points on the screen close to each other (closer than TAKE_RADIUS left/right and up/down)?
+        private bool Near(Point a, Point b)
+        {
+            return Math.Abs(a.X - b.X) < TAKE_RADIUS && Math.Abs(a.Y - b.Y) < TAKE_RADIUS;
+        }
+
 
         // [ME] checks the rules once per frame.
         // bad: every kind of plant has its own rule (see Rule in Flower.cs)
@@ -568,9 +755,14 @@ namespace S3cR3T_G4rD3N
             ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;          // arms spread wide (my VGB gesture Big)
             ruleBad[(int)Rule.Patience] = movement > RESTLESS;              // walking around
 
-            // grabbing (my VGB gesture Grab): a recognized grab counts as bad for GRAB_HOLD_FRAMES frames
-            if (grabConfidence > GESTURE_ON) grabHold = GRAB_HOLD_FRAMES;
+
+            if (grabConfidence > GESTURE_ON)
+            {
+                if (grabHold == 0) PluckFlower();    // [ME] a new grab (not the same one still going on): pull out one plant
+                grabHold = GRAB_HOLD_FRAMES;
+            }
             else if (grabHold > 0) grabHold--;
+
             ruleBad[(int)Rule.Grasp] = grabHold > 0;
 
             // the seedlings shrink with any bad behaviour (computed last, after the other three)
@@ -582,6 +774,7 @@ namespace S3cR3T_G4rD3N
 
             // the seedlings never grow from behaviour, only from the words, crouching or leaving
             ruleGood[(int)Rule.Future] = false;
+
         }
 
 
@@ -599,6 +792,10 @@ namespace S3cR3T_G4rD3N
             {
                 sb.AppendLine($"gestures: small {smallConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}");
                 sb.AppendLine($"hands above head: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
+                Point right = HandOnScreen(JointType.HandRight);
+                sb.AppendLine($"right hand on screen: x {right.X / ActualWidth:0.00}  y {right.Y / ActualHeight:0.00}   watering can: {(canHeld ? "held" : "waiting")}");
+
+
             }
             else
             {
