@@ -66,9 +66,11 @@ namespace S3cR3T_G4rD3N
         // [WEB] https://learn.microsoft.com/en-us/dotnet/api/system.windows.threading.dispatchertimer
         private DispatcherTimer gardenTimer;
 
-        // [ME] which rule belongs to which drawing: drawing 1 = Space, 2 and 4 = Patience, 3 and 5 = Grasp,
-        // 6 = Future (seedlings). Swap the entries to give a rule to another drawing.
-        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Grasp, Rule.Patience, Rule.Grasp, Rule.Future };
+        // [ME] which rule belongs to which drawing: drawing 1, 3 and 5 = Space, 2 and 4 = Patience, 6 = Future (seedlings).
+        // Grabbing has no drawing of its own any more: a grab plucks the plant at the hand (PluckFlower),
+        // and the seedlings shrink. Swap the entries to give a rule to another drawing.
+        private readonly Rule[] ruleOfDrawing = { Rule.Space, Rule.Patience, Rule.Space, Rule.Patience, Rule.Space, Rule.Future };
+
 
         // [ME] result of every rule in the current frame (index = rule), also shown in the debug text
         private bool[] ruleGood = new bool[4];
@@ -101,13 +103,16 @@ namespace S3cR3T_G4rD3N
         private int grabHold = 0;
         private const double FLY_TIME = 1.6;       // [ME] seconds: a plucked plant flies out of the screen
 
+        private const int GRAB_GAP_FRAMES = 5;     // [ME] a grab counts as a new grab when the value was low for 5 frames before
+        private int framesWithoutGrab = GRAB_GAP_FRAMES;
+
         // watering can
         // [ME] a drawn watering can waits at the right edge. The visitor takes it by holding a hand over it;
         // it follows the hand and pours the words of "Your Ancestor" instead of water; the plants under the stream grow.
         // Hand down below the hip = the can goes back.
         private const double CAN_HEIGHT = 230;           // pixels, height of the standing can
-        private const double CAN_REST_X = 0.86;          // where the can waits: its middle as part of the screen width ...
-        private const double CAN_REST_Y = 0.42;          // ... and of the screen height (tune: see "right hand" in the debug text)
+        private const double CAN_REST_X = 0.85;          // where the can waits: its middle as part of the screen width ...
+        private const double CAN_REST_Y = 0.13;          // ... and of the screen height (measured with "right hand" in the debug text)
         private const double TAKE_RADIUS = 160;          // pixels: how close the hand has to come to the can
         private const int TAKE_FRAMES = 20;              // hand at the can for about 0.7 s = take it
         private const int RELEASE_FRAMES = 15;           // hand below the hip for 0.5 s = put it back
@@ -208,7 +213,7 @@ namespace S3cR3T_G4rD3N
 
                 // [ME] the two watering can drawings: standing (waiting at the edge) and tilted (pouring)
                 canStanding = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can.png"));
-                canPouring = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can_pour.png"));
+                canPouring = new BitmapImage(new Uri("pack://application:,,,/Assets/watering_can_pour.png" ));
 
             }
         }
@@ -535,7 +540,7 @@ namespace S3cR3T_G4rD3N
                 foreach (Flower f in flowers) f.Regrow();
             }
 
-            else if (visitor != null)
+            else if (visitor != null && !canHeld)
             {
                 CheckRules();
                 foreach (Flower f in flowers)
@@ -755,13 +760,18 @@ namespace S3cR3T_G4rD3N
             ruleBad[(int)Rule.Space] = bigConfidence > GESTURE_ON;          // arms spread wide (my VGB gesture Big)
             ruleBad[(int)Rule.Patience] = movement > RESTLESS;              // walking around
 
-
+            // [ME] every new grab pulls out one plant. "New" = the grab value was below GESTURE_ON for at least
+            // GRAB_GAP_FRAMES frames before, so a flickering value does not pluck twice during one grab
             if (grabConfidence > GESTURE_ON)
             {
-                if (grabHold == 0) PluckFlower();    // [ME] a new grab (not the same one still going on): pull out one plant
-                grabHold = GRAB_HOLD_FRAMES;
+                if (framesWithoutGrab >= GRAB_GAP_FRAMES) PluckFlower();
+                framesWithoutGrab = 0;
             }
+            else framesWithoutGrab++;
+
+            if (grabConfidence > GESTURE_ON) grabHold = GRAB_HOLD_FRAMES;
             else if (grabHold > 0) grabHold--;
+
 
             ruleBad[(int)Rule.Grasp] = grabHold > 0;
 
