@@ -40,6 +40,7 @@
        [WEB] https://nw.tsuda.ac.jp/lec/kinect2/KinectV2_gesture/index-en.php (copies the whole Redist\VGB folder) -->
   <ItemGroup>
     <None Update="Gestures\S3cR3T_Gestures.gbd" CopyToOutputDirectory="PreserveNewest" />
+	  <None Update="Gestures\*.gbd" CopyToOutputDirectory="PreserveNewest" />
     <None Update="vgbtechs\*.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Kinect20.VisualGestureBuilder.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

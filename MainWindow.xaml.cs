@@ -95,6 +95,8 @@ namespace S3cR3T_G4rD3N
         private float smallConfidence = 0;      // crouched, making yourself small
         private float bigConfidence = 0;        // arms spread wide, making yourself big
         private float grabConfidence = 0;       // reaching forward and pulling the hand back
+        private float crouchConfidence = 0;     // crouching, from my second gesture database (more varied training data)
+        private float grab2Confidence = 0;      // grabbing, retrained in the second database (only shown, for comparing)
         private const float GESTURE_ON = 0.6f;  // above this a gesture counts as done
 
         // [ME] a grab is a short movement: when it is recognized, the Grasp rule stays "bad" for this many frames,
@@ -179,6 +181,11 @@ namespace S3cR3T_G4rD3N
             vgbFrameSource = new VisualGestureBuilderFrameSource(sensor, 0);
             VisualGestureBuilderDatabase vgbDb = new VisualGestureBuilderDatabase(@".\Gestures\S3cR3T_Gestures.gbd");
             vgbFrameSource.AddGestures(vgbDb.AvailableGestures);
+
+            // [ME] a second gesture database with my retrained gestures "Crouch" and "Grab2" (more varied recordings:
+            // other distances, clothes, sensor height, and more counter-examples); the first database stays unchanged
+            VisualGestureBuilderDatabase crouchDb = new VisualGestureBuilderDatabase(@".\Gestures\S3cR3T_Crouch.gbd");
+            vgbFrameSource.AddGestures(crouchDb.AvailableGestures);
             vgbFrameReader = vgbFrameSource.OpenReader();
             vgbFrameReader.FrameArrived += VgbFrameReader_FrameArrived;
 
@@ -435,6 +442,8 @@ namespace S3cR3T_G4rD3N
                 smallConfidence = 0;
                 bigConfidence = 0;
                 grabConfidence = 0;
+                crouchConfidence = 0;
+                grab2Confidence = 0;
             }
 
             UpdateMovement();
@@ -474,6 +483,9 @@ namespace S3cR3T_G4rD3N
                     if (gesture.Name == "Small") smallConfidence = result.Confidence;
                     if (gesture.Name == "Big") bigConfidence = result.Confidence;
                     if (gesture.Name == "Grab") grabConfidence = result.Confidence;
+                    if (gesture.Name == "Small_Crouch") crouchConfidence = result.Confidence;
+                    if (gesture.Name == "Grab2") grab2Confidence = result.Confidence;
+
                 }
             }
         }
@@ -527,9 +539,8 @@ namespace S3cR3T_G4rD3N
             }
 
 
-            // [ME] making yourself small counts like not being there: the whole garden heals back to full bloom.
-            // A recognized "Small" counts for SMALL_HOLD_FRAMES frames, so a short drop-out does not interrupt it
-            if (visitor != null && smallConfidence > GESTURE_ON) smallHold = SMALL_HOLD_FRAMES;
+            // (crouching counts when either of my two crouch gestures recognizes it: Small or the newer Crouch)
+            if (visitor != null && Math.Max(smallConfidence, crouchConfidence) > GESTURE_ON) smallHold = SMALL_HOLD_FRAMES;
             else if (smallHold > 0) smallHold--;
             bool visitorIsSmall = smallHold > 0;
 
@@ -800,7 +811,7 @@ namespace S3cR3T_G4rD3N
 
             if (visitor != null)
             {
-                sb.AppendLine($"gestures: small {smallConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}");
+                sb.AppendLine($"gestures: small {smallConfidence:0.00}   crouch {crouchConfidence:0.00}   big {bigConfidence:0.00}   grab {grabConfidence:0.00}   grab2 {grab2Confidence:0.00}");
                 sb.AppendLine($"hands above head: left {IsHandUp(JointType.HandLeft)}   right {IsHandUp(JointType.HandRight)}");
                 Point right = HandOnScreen(JointType.HandRight);
                 sb.AppendLine($"right hand on screen: x {right.X / ActualWidth:0.00}  y {right.Y / ActualHeight:0.00}   watering can: {(canHeld ? "held" : "waiting")}");
