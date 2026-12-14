@@ -59,7 +59,7 @@ In the garden
 - Watering can (top right): hold your hand at it for a moment to
  take it, move it over the plants to water them, lower your arm
  below the hip to put it back.
-- Say one of the ten words: ancestor, remember, nature,
+- Say one of the seven words: ancestor, remember, nature,
  climate, forgiveness, understanding, existence.
  The word falls into the garden and every plant opens one stage.
 - Leave: the garden heals. After 10 seconds without a visitor the

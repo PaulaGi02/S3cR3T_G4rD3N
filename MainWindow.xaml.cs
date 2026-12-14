@@ -153,7 +153,7 @@ namespace S3cR3T_G4rD3N
         private KinectAudioStream kinectAudioStream;
 
         // [ME] words from Nynke Laverman - "Your Ancestor" (2021), https://nynkelaverman.nl/song/your-ancestor
-        private readonly string[] ancestorWords = { "hello", "ancestor", "remember", "nature", "climate", "children", "future", "forgiveness", "understanding", "existence" };
+        private readonly string[] ancestorWords = {"ancestor", "remember", "nature", "climate", "forgiveness", "understanding", "existence" };
         private const double WORD_CONFIDENCE = 0.6;   // below = probably not one of the words
         private string lastWordText = "-";            // shown in the debug text
 
